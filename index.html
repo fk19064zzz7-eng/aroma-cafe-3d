@@ -1,0 +1,2084 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#2b1e16" />
+  <title>Aroma Café 3D — เกมร้านกาแฟสามมิติ</title>
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Ctext y='52' font-size='50'%3E%E2%98%95%3C/text%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Prompt:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg-dark: rgba(24, 16, 12, 0.72);
+      --bg-card: rgba(34, 23, 17, 0.86);
+      --border: rgba(255, 224, 185, 0.22);
+      --accent: #e59a4a;
+      --accent-2: #f4c17a;
+      --cream: #fdf5ea;
+      --muted: #d7bfa6;
+      --good: #57c278;
+      --warn: #f0ad4e;
+      --bad: #e05d5d;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+      --safe-top: env(safe-area-inset-top, 0px);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #1d140f; color: var(--cream);
+      font-family: 'Prompt', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      touch-action: none;
+    }
+
+    #game-canvas {
+      position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+      outline: none;
+    }
+
+    /* Screen-projected customer order bubbles */
+    #bubbles-layer {
+      position: fixed; inset: 0; pointer-events: none; overflow: hidden; z-index: 10;
+    }
+    .order-bubble {
+      position: absolute; transform: translate(-50%, -100%);
+      background: rgba(253, 246, 236, 0.96); color: #2b1d14;
+      border-radius: 14px; padding: 7px 10px 8px;
+      min-width: 112px; max-width: 158px;
+      box-shadow: 0 8px 22px rgba(0,0,0,0.3);
+      border: 2px solid rgba(110, 72, 42, 0.25);
+      pointer-events: auto; cursor: pointer;
+      transition: border-color 0.15s, box-shadow 0.15s, transform 0.12s;
+      will-change: left, top, transform;
+    }
+    .order-bubble.selected {
+      border-color: #d97724;
+      box-shadow: 0 0 0 3px rgba(229, 154, 74, 0.45), 0 10px 26px rgba(0,0,0,0.38);
+      transform: translate(-50%, -104%) scale(1.06);
+      z-index: 15;
+    }
+    .order-bubble::after {
+      content: ''; position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%);
+      border-width: 8px 7px 0; border-style: solid;
+      border-color: rgba(253, 246, 236, 0.96) transparent transparent;
+    }
+    .bubble-title {
+      font-size: 11.5px; font-weight: 700; line-height: 1.15;
+      display: flex; align-items: center; justify-content: space-between; gap: 4px;
+      margin-bottom: 4px; white-space: nowrap;
+    }
+    .bubble-price {
+      font-size: 10.5px; color: #b5651d; font-weight: 700;
+    }
+    .bubble-layers {
+      display: flex; flex-direction: column-reverse; gap: 2px;
+      margin-bottom: 5px;
+    }
+    .layer-chip {
+      height: 12px; border-radius: 5px; padding: 0 5px;
+      font-size: 9px; font-weight: 600; line-height: 12px;
+      display: flex; align-items: center; justify-content: center;
+      border: 1px solid rgba(0,0,0,0.14);
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+    .patience-track {
+      width: 100%; height: 5px; border-radius: 99px;
+      background: rgba(0,0,0,0.14); overflow: hidden;
+    }
+    .patience-fill {
+      height: 100%; width: 100%; border-radius: 99px;
+      transition: background-color 0.2s;
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed; inset: 0; pointer-events: none; z-index: 20;
+      display: flex; flex-direction: column; justify-content: space-between;
+      padding: calc(10px + var(--safe-top)) 12px calc(10px + var(--safe-bottom));
+    }
+    .hud-top {
+      display: flex; align-items: flex-start; justify-content: space-between; gap: 8px;
+      flex-wrap: wrap;
+    }
+    .stats-bar {
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+      pointer-events: auto;
+    }
+    .pill {
+      background: var(--bg-dark); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border); border-radius: 999px;
+      padding: 5px 12px; font-size: 13px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 6px;
+      box-shadow: 0 4px 14px rgba(0,0,0,0.22);
+    }
+    .pill .val { font-variant-numeric: tabular-nums; color: var(--accent-2); }
+    .pill.combo { border-color: rgba(244, 193, 122, 0.6); color: #ffd996; display: none; }
+    .pill.combo.show { display: inline-flex; animation: pop 0.28s ease; }
+    .pill.fps { font-size: 11px; color: var(--muted); padding: 4px 9px; }
+
+    .top-actions {
+      display: flex; align-items: center; gap: 6px; pointer-events: auto;
+    }
+    .icon-btn {
+      background: var(--bg-dark); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border); color: var(--cream);
+      border-radius: 12px; height: 36px; padding: 0 11px;
+      font-family: inherit; font-size: 12.5px; font-weight: 600;
+      display: inline-flex; align-items: center; gap: 5px;
+      cursor: pointer; transition: transform 0.12s, background 0.15s, border-color 0.15s;
+    }
+    .icon-btn:hover { background: rgba(65, 44, 30, 0.9); border-color: var(--accent); }
+    .icon-btn:active { transform: scale(0.95); }
+    .icon-btn.active { background: rgba(229, 154, 74, 0.35); border-color: var(--accent-2); }
+
+    /* Center feedback toast */
+    #toast-area {
+      position: fixed; top: 72px; left: 50%; transform: translateX(-50%);
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      pointer-events: none; z-index: 30;
+    }
+    .toast {
+      background: rgba(24, 16, 12, 0.88); border: 1px solid var(--border);
+      color: var(--cream); padding: 7px 16px; border-radius: 999px;
+      font-size: 14px; font-weight: 600; box-shadow: var(--shadow);
+      animation: toastUp 1.8s ease forwards;
+      white-space: nowrap;
+    }
+    .toast.good { border-color: var(--good); color: #b7f5ca; }
+    .toast.perfect { border-color: #ffd166; color: #ffe8a3; background: rgba(60, 38, 12, 0.92); }
+    .toast.bad { border-color: var(--bad); color: #ffb8b8; }
+
+    /* Active order mini strip (helpful on mobile) */
+    #bottom-dock {
+      display: flex; flex-direction: column; gap: 8px; align-items: center;
+      pointer-events: none; width: 100%;
+    }
+    .cup-status {
+      pointer-events: auto;
+      display: flex; align-items: center; gap: 8px; flex-wrap: wrap; justify-content: center;
+      background: rgba(24, 16, 12, 0.78); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+      border: 1px solid var(--border); border-radius: 14px; padding: 5px 12px;
+      font-size: 12px; max-width: min(94vw, 680px);
+    }
+    .cup-status .label { color: var(--muted); font-weight: 500; }
+    .cup-tags { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .cup-tag {
+      padding: 2px 7px; border-radius: 6px; font-size: 11px; font-weight: 600;
+      border: 1px solid rgba(255,255,255,0.2);
+    }
+
+    .controls-wrap {
+      pointer-events: auto;
+      width: min(100%, 760px);
+      background: rgba(26, 17, 12, 0.8); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border); border-radius: 18px;
+      padding: 8px; box-shadow: var(--shadow);
+      display: flex; flex-direction: column; gap: 7px;
+    }
+    .ing-grid {
+      display: grid; grid-template-columns: repeat(8, 1fr); gap: 6px;
+    }
+    .ing-btn {
+      position: relative;
+      background: rgba(255, 245, 230, 0.08); border: 1px solid rgba(255, 224, 185, 0.2);
+      border-radius: 12px; color: var(--cream);
+      padding: 7px 4px 6px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 3px;
+      font-family: inherit; transition: transform 0.1s, background 0.12s, border-color 0.12s;
+      min-height: 54px; justify-content: center;
+    }
+    .ing-btn:hover { background: rgba(255, 245, 230, 0.16); border-color: var(--accent-2); }
+    .ing-btn:active { transform: scale(0.92); }
+    .ing-swatch {
+      width: 22px; height: 22px; border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.55);
+      box-shadow: inset 0 -3px 5px rgba(0,0,0,0.28), 0 2px 6px rgba(0,0,0,0.3);
+    }
+    .ing-name { font-size: 11px; font-weight: 600; line-height: 1.1; text-align: center; }
+    .ing-key {
+      position: absolute; top: 3px; left: 5px; font-size: 9px; color: rgba(255,235,205,0.55);
+      font-weight: 600;
+    }
+
+    .action-row {
+      display: flex; gap: 7px; align-items: center;
+    }
+    .btn-serve {
+      flex: 2.2; height: 42px; border: none; border-radius: 12px;
+      background: linear-gradient(135deg, #e59a4a, #c76f24);
+      color: #fff; font-family: inherit; font-size: 15px; font-weight: 700;
+      cursor: pointer; box-shadow: 0 5px 16px rgba(200, 110, 35, 0.45);
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      transition: transform 0.1s, filter 0.15s;
+    }
+    .btn-serve:hover { filter: brightness(1.08); }
+    .btn-serve:active { transform: scale(0.97); }
+    .btn-serve:disabled { opacity: 0.45; cursor: not-allowed; filter: grayscale(0.4); }
+
+    .btn-trash {
+      flex: 1; height: 42px; border-radius: 12px;
+      background: rgba(224, 93, 93, 0.18); border: 1px solid rgba(224, 93, 93, 0.48);
+      color: #ffd0d0; font-family: inherit; font-size: 13.5px; font-weight: 600;
+      cursor: pointer; transition: transform 0.1s, background 0.12s;
+    }
+    .btn-trash:hover { background: rgba(224, 93, 93, 0.32); }
+    .btn-trash:active { transform: scale(0.96); }
+
+    .btn-upgrade-dock {
+      flex: 1.1; height: 42px; border-radius: 12px;
+      background: rgba(87, 194, 120, 0.18); border: 1px solid rgba(87, 194, 120, 0.48);
+      color: #ccf7d9; font-family: inherit; font-size: 13.5px; font-weight: 600;
+      cursor: pointer; transition: transform 0.1s, background 0.12s;
+    }
+    .btn-upgrade-dock:hover { background: rgba(87, 194, 120, 0.3); }
+
+    /* Modal overlays (Start & Upgrades & Settings) */
+    .overlay {
+      position: fixed; inset: 0; z-index: 50;
+      display: flex; align-items: center; justify-content: center;
+      padding: 16px;
+      background: radial-gradient(circle at center, rgba(28,18,12,0.45), rgba(16,10,7,0.82));
+      backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px);
+      opacity: 1; transition: opacity 0.28s;
+    }
+    .overlay.hidden { opacity: 0; pointer-events: none; }
+    .card {
+      width: min(100%, 480px); max-height: 88vh; overflow-y: auto;
+      background: var(--bg-card); border: 1px solid rgba(244, 193, 122, 0.32);
+      border-radius: 22px; padding: 24px 22px; box-shadow: var(--shadow);
+      color: var(--cream);
+    }
+    .card h1 {
+      margin: 0 0 4px; font-size: 28px; line-height: 1.2; text-align: center;
+      color: var(--accent-2); letter-spacing: 0.2px;
+    }
+    .subtitle {
+      text-align: center; color: var(--muted); font-size: 13.5px; margin: 0 0 18px;
+    }
+    .feature-row {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 18px;
+    }
+    .feature-item {
+      background: rgba(255, 245, 230, 0.06); border: 1px solid var(--border);
+      border-radius: 12px; padding: 9px 6px; text-align: center; font-size: 11.5px; color: var(--muted);
+    }
+    .feature-item strong { display: block; font-size: 18px; margin-bottom: 2px; color: var(--cream); }
+
+    .quality-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      margin-bottom: 16px; background: rgba(255,255,255,0.04); padding: 8px 12px; border-radius: 12px;
+      font-size: 13px;
+    }
+    .seg {
+      display: inline-flex; background: rgba(0,0,0,0.3); border-radius: 9px; padding: 2px;
+    }
+    .seg button {
+      border: none; background: transparent; color: var(--muted);
+      font-family: inherit; font-size: 12px; font-weight: 600;
+      padding: 4px 10px; border-radius: 7px; cursor: pointer;
+    }
+    .seg button.active { background: var(--accent); color: #1d120a; }
+
+    .btn-primary {
+      width: 100%; height: 48px; border: none; border-radius: 14px;
+      background: linear-gradient(135deg, #f0a854, #c96d20);
+      color: #fff; font-family: inherit; font-size: 17px; font-weight: 700;
+      cursor: pointer; box-shadow: 0 8px 22px rgba(201, 109, 32, 0.45);
+      transition: transform 0.12s, filter 0.15s;
+    }
+    .btn-primary:hover { filter: brightness(1.07); }
+    .btn-primary:active { transform: scale(0.98); }
+
+    .hint-text {
+      margin-top: 12px; text-align: center; font-size: 11.5px; color: var(--muted); line-height: 1.5;
+    }
+
+    /* Upgrades modal */
+    .modal-head {
+      display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px;
+    }
+    .modal-head h2 { margin: 0; font-size: 20px; color: var(--accent-2); }
+    .close-btn {
+      background: rgba(255,255,255,0.08); border: 1px solid var(--border); color: var(--cream);
+      border-radius: 10px; width: 34px; height: 34px; font-size: 18px; cursor: pointer;
+    }
+    .upgrade-list { display: flex; flex-direction: column; gap: 10px; }
+    .upgrade-item {
+      background: rgba(255, 245, 230, 0.06); border: 1px solid var(--border);
+      border-radius: 14px; padding: 11px 13px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+    .upg-info h3 { margin: 0 0 2px; font-size: 14.5px; color: var(--cream); }
+    .upg-info p { margin: 0; font-size: 12px; color: var(--muted); }
+    .upg-lv { font-size: 11px; color: var(--accent-2); font-weight: 600; margin-top: 3px; }
+    .btn-buy {
+      min-width: 92px; height: 38px; border: none; border-radius: 10px;
+      background: var(--accent); color: #1f130a;
+      font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer;
+      padding: 0 12px;
+    }
+    .btn-buy:disabled { background: rgba(255,255,255,0.14); color: var(--muted); cursor: not-allowed; }
+    .btn-buy.maxed { background: rgba(87, 194, 120, 0.25); color: #b7f5ca; }
+
+    /* VR Cardboard overlay elements */
+    #vr-divider {
+      position: fixed; top: 0; bottom: 0; left: 50%; width: 2px; margin-left: -1px;
+      background: rgba(0,0,0,0.85); z-index: 40; display: none; pointer-events: none;
+    }
+    .vr-reticle {
+      position: fixed; top: 50%; width: 14px; height: 14px; margin: -7px 0 0 -7px;
+      border-radius: 50%; border: 2px solid rgba(255, 240, 210, 0.9);
+      box-shadow: 0 0 8px rgba(0,0,0,0.6); z-index: 41; display: none; pointer-events: none;
+    }
+    #vr-reticle-l { left: 25%; }
+    #vr-reticle-r { left: 75%; }
+    #vr-exit-bar {
+      position: fixed; top: calc(10px + var(--safe-top)); left: 50%; transform: translateX(-50%);
+      z-index: 60; display: none; gap: 8px; align-items: center;
+    }
+    body.vr-cardboard #vr-divider,
+    body.vr-cardboard .vr-reticle,
+    body.vr-cardboard #vr-exit-bar { display: flex; }
+    body.vr-cardboard #hud,
+    body.vr-cardboard #bubbles-layer { display: none; }
+
+    /* Animations */
+    @keyframes pop {
+      0% { transform: scale(0.8); }
+      60% { transform: scale(1.12); }
+      100% { transform: scale(1); }
+    }
+    @keyframes toastUp {
+      0% { opacity: 0; transform: translateY(10px) scale(0.95); }
+      15% { opacity: 1; transform: translateY(0) scale(1); }
+      75% { opacity: 1; transform: translateY(-6px); }
+      100% { opacity: 0; transform: translateY(-20px); }
+    }
+
+    /* Responsive Mobile layout */
+    @media (max-width: 720px) {
+      .ing-grid { grid-template-columns: repeat(4, 1fr); gap: 5px; }
+      .ing-btn { min-height: 48px; padding: 5px 3px; }
+      .ing-swatch { width: 19px; height: 19px; }
+      .ing-name { font-size: 10.5px; }
+      .ing-key { display: none; }
+      .pill { padding: 4px 9px; font-size: 12px; }
+      .pill.fps { display: none; }
+      .icon-btn { height: 34px; padding: 0 9px; font-size: 12px; }
+      .icon-btn .btn-lbl { display: none; }
+      .controls-wrap { padding: 6px; border-radius: 15px; }
+      .btn-serve, .btn-trash, .btn-upgrade-dock { height: 40px; font-size: 13.5px; }
+      .order-bubble { min-width: 98px; max-width: 126px; padding: 5px 7px 6px; }
+      .bubble-title { font-size: 10.5px; }
+      .layer-chip { height: 11px; font-size: 8.5px; line-height: 11px; }
+      .feature-row { grid-template-columns: repeat(3, 1fr); }
+    }
+  </style>
+</head>
+<body>
+
+  <canvas id="game-canvas" aria-label="Aroma Cafe 3D Game Canvas"></canvas>
+  <div id="bubbles-layer"></div>
+
+  <!-- VR Stereo Chrome -->
+  <div id="vr-divider"></div>
+  <div id="vr-reticle-l" class="vr-reticle"></div>
+  <div id="vr-reticle-r" class="vr-reticle"></div>
+  <div id="vr-exit-bar">
+    <button class="icon-btn active" id="btn-vr-serve">☕ เสิร์ฟ</button>
+    <button class="icon-btn" id="btn-vr-exit">✕ ออกจาก VR</button>
+  </div>
+
+  <!-- Main HUD -->
+  <div id="hud">
+    <div class="hud-top">
+      <div class="stats-bar">
+        <div class="pill" title="เหรียญรายได้">💰 <span class="val" id="hud-coins">0</span> ฿</div>
+        <div class="pill" title="ลูกค้าที่เสิร์ฟแล้ว">☕ <span class="val" id="hud-served">0</span></div>
+        <div class="pill" title="คะแนนร้าน">⭐ <span class="val" id="hud-rating">5.0</span></div>
+        <div class="pill combo" id="hud-combo-pill">🔥 <span class="val" id="hud-combo">x2</span></div>
+        <div class="pill fps" id="hud-fps">60 FPS</div>
+      </div>
+
+      <div class="top-actions">
+        <button class="icon-btn" id="btn-quality" title="สลับคุณภาพกราฟิก">⚙️ <span class="btn-lbl" id="quality-lbl">Auto</span></button>
+        <button class="icon-btn" id="btn-vr" title="โหมด VR (Cardboard / WebXR)">🥽 <span class="btn-lbl">VR</span></button>
+        <button class="icon-btn" id="btn-sound" title="เปิด/ปิดเสียง">🔊 <span class="btn-lbl">เสียง</span></button>
+        <button class="icon-btn" id="btn-reset-cam" title="รีเซ็ตมุมกล้อง">🎥</button>
+      </div>
+    </div>
+
+    <div id="toast-area"></div>
+
+    <div id="bottom-dock">
+      <div class="cup-status" id="cup-status">
+        <span class="label">ในแก้ว:</span>
+        <div class="cup-tags" id="cup-tags"><span class="label">(ว่าง — กดส่วนผสมเพื่อเริ่มชง)</span></div>
+      </div>
+
+      <div class="controls-wrap">
+        <div class="ing-grid" id="ing-grid"></div>
+        <div class="action-row">
+          <button class="btn-trash" id="btn-trash" title="เททิ้ง (X / Backspace)">🗑️ เททิ้ง</button>
+          <button class="btn-serve" id="btn-serve" disabled>☕ เสิร์ฟเครื่องดื่ม</button>
+          <button class="btn-upgrade-dock" id="btn-upgrades" title="อัปเกรดร้าน (U)">✨ อัปเกรด</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Start Screen -->
+  <div class="overlay" id="start-overlay">
+    <div class="card">
+      <h1>☕ Aroma Café 3D</h1>
+      <p class="subtitle">เกมร้านกาแฟ 3 มิติสุดอบอุ่น • ชงเห็นเลเยอร์จริงในแก้ว • รองรับ PC / มือถือ / VR</p>
+
+      <div class="feature-row">
+        <div class="feature-item"><strong>🧊</strong>เห็นเลเยอร์เครื่องดื่ม 3D</div>
+        <div class="feature-item"><strong>🌞</strong>แสงและเงาเรียลไทม์</div>
+        <div class="feature-item"><strong>🥽</strong>WebXR &amp; Cardboard</div>
+      </div>
+
+      <div class="quality-row">
+        <span>ระดับกราฟิก (ความลื่นไหล)</span>
+        <div class="seg" id="start-quality-seg">
+          <button data-q="auto" class="active">Auto</button>
+          <button data-q="low">Low</button>
+          <button data-q="med">Med</button>
+          <button data-q="high">High</button>
+        </div>
+      </div>
+
+      <button class="btn-primary" id="btn-start">▶ เริ่มเปิดร้านกาแฟ</button>
+      <p class="hint-text">
+        PC: ปุ่ม 1–8 ใส่ส่วนผสม • Enter/Space เสิร์ฟ • X เททิ้ง • ลากเมาส์หันกล้อง<br>
+        มือถือ: แตะปุ่มชง &amp; ปัดหน้าจอมองรอบร้าน • VR: กดปุ่ม 🥽 เพื่อเข้าโหมด Cardboard / WebXR
+      </p>
+    </div>
+  </div>
+
+  <!-- Upgrades Modal -->
+  <div class="overlay hidden" id="upgrade-overlay">
+    <div class="card">
+      <div class="modal-head">
+        <h2>✨ อัปเกรดร้านกาแฟ</h2>
+        <button class="close-btn" id="btn-close-upg" aria-label="ปิด">✕</button>
+      </div>
+      <div class="pill" style="margin-bottom:12px;">💰 เหรียญคงเหลือ: <span class="val" id="upg-coins">0</span> ฿</div>
+      <div class="upgrade-list" id="upgrade-list"></div>
+    </div>
+  </div>
+
+  <!-- Three.js r128 UMD (works seamlessly via HTTP or file:// with WebXR & PCFSoftShadowMap) -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script>
+  (function() {
+    'use strict';
+
+    // ==================== GAME DATA ====================
+    const INGREDIENTS = [
+      { id: 'espresso', name: 'เอสเพรสโซ่', short: 'Espresso', color: '#3b1f10', text: '#fff5e6', height: 0.24, type: 'liquid', hot: true,  key: '1' },
+      { id: 'milk',     name: 'นมสด',       short: 'Milk',     color: '#f6efe0', text: '#3a2618', height: 0.28, type: 'liquid', hot: false, key: '2' },
+      { id: 'foam',     name: 'ฟองนม',      short: 'Foam',     color: '#fffcf5', text: '#4a3525', height: 0.18, type: 'foam',   hot: true,  key: '3' },
+      { id: 'ice',      name: 'น้ำแข็ง',    short: 'Ice',      color: '#bfe8f7', text: '#164457', height: 0.22, type: 'ice',    hot: false, key: '4' },
+      { id: 'matcha',   name: 'มัทฉะ',      short: 'Matcha',   color: '#528f3b', text: '#f6fff0', height: 0.26, type: 'liquid', hot: false, key: '5' },
+      { id: 'choco',    name: 'ช็อกโกแลต',  short: 'Choco',    color: '#4e2816', text: '#ffefe0', height: 0.24, type: 'syrup',  hot: true,  key: '6' },
+      { id: 'caramel',  name: 'คาราเมล',    short: 'Caramel',  color: '#d4822a', text: '#fffaf0', height: 0.15, type: 'syrup',  hot: false, key: '7' },
+      { id: 'whip',     name: 'วิปครีม',    short: 'Whip',     color: '#fff9f0', text: '#573b26', height: 0.22, type: 'whip',   hot: false, key: '8' }
+    ];
+    const ING_MAP = Object.fromEntries(INGREDIENTS.map(i => [i.id, i]));
+
+    const RECIPES = [
+      { id: 'espresso',  name: 'เอสเพรสโซ่',     price: 45, layers: ['espresso'],                              patience: 32 },
+      { id: 'americano', name: 'อเมริกาโน่เย็น', price: 60, layers: ['ice', 'espresso'],                       patience: 34 },
+      { id: 'latte',     name: 'คาเฟ่ลาเต้',     price: 75, layers: ['espresso', 'milk', 'foam'],              patience: 38 },
+      { id: 'matcha',    name: 'มัทฉะลาเต้เย็น', price: 85, layers: ['ice', 'milk', 'matcha'],                 patience: 40 },
+      { id: 'macchiato', name: 'คาราเมลมัคคิฯ',  price: 90, layers: ['milk', 'espresso', 'foam', 'caramel'],   patience: 44 },
+      { id: 'mocha',     name: 'มอคค่าซุพรีม',   price: 95, layers: ['choco', 'espresso', 'milk', 'whip'],     patience: 44 }
+    ];
+
+    const UPGRADES_DEF = [
+      { id: 'machine', name: 'เครื่องชงโปรคู่',    desc: 'เพิ่มความเร็วเท & โบนัสราคา +15% ต่อระดับ', baseCost: 120, max: 3, mult: 1.8 },
+      { id: 'decor',   name: 'ต้นไม้ & ไฟอบอุ่น', desc: 'เพิ่มความอดทนลูกค้า +20% และทิปสูงขึ้น',    baseCost: 100, max: 3, mult: 1.75 },
+      { id: 'cups',    name: 'แก้วพรีเมียมขอบทอง', desc: 'เพิ่มราคาเครื่องดื่มทุกแก้ว +12 ฿/ระดับ',   baseCost: 140, max: 3, mult: 1.85 },
+      { id: 'seating', name: 'โต๊ะคาเฟ่ & ที่นั่ง', desc: 'รับลูกค้าพร้อมกันได้มากขึ้น & เดินเข้าไวขึ้น', baseCost: 180, max: 2, mult: 2.0 },
+      { id: 'sign',    name: 'ป้ายไฟ AROMA CAFÉ',  desc: 'คูณทิปพิเศษ +25% ต่อระดับ',                 baseCost: 220, max: 2, mult: 2.1 }
+    ];
+
+    // ==================== PERSISTENT STATE ====================
+    const SAVE_KEY = 'aroma_cafe_3d_save_v1';
+    const isMobile = /Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || window.innerWidth < 768;
+
+    const state = {
+      started: false,
+      coins: 0,
+      served: 0,
+      rating: 5.0,
+      combo: 0,
+      upgrades: { machine: 0, decor: 0, cups: 0, seating: 0, sign: 0 },
+      quality: 'auto',
+      effectiveQuality: isMobile ? 'med' : 'high',
+      soundOn: true,
+      vrMode: 'none', // 'none' | 'cardboard' | 'webxr'
+      cupLayers: [],
+      selectedCustomerId: null,
+      busyServing: false
+    };
+
+    function loadSave() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return;
+        const d = JSON.parse(raw);
+        if (typeof d.coins === 'number') state.coins = Math.max(0, Math.floor(d.coins));
+        if (typeof d.served === 'number') state.served = Math.max(0, Math.floor(d.served));
+        if (typeof d.rating === 'number') state.rating = Math.min(5, Math.max(1, d.rating));
+        if (d.upgrades && typeof d.upgrades === 'object') {
+          UPGRADES_DEF.forEach(u => {
+            if (typeof d.upgrades[u.id] === 'number') {
+              state.upgrades[u.id] = Math.min(u.max, Math.max(0, d.upgrades[u.id]));
+            }
+          });
+        }
+      } catch (_) {}
+    }
+    function saveGame() {
+      try {
+        localStorage.setItem(SAVE_KEY, JSON.stringify({
+          coins: state.coins, served: state.served, rating: state.rating, upgrades: state.upgrades
+        }));
+      } catch (_) {}
+    }
+    loadSave();
+
+    // ==================== WEB AUDIO SFX ====================
+    class SoundFX {
+      constructor() {
+        this.ctx = null;
+        this.noiseBuf = null;
+      }
+      init() {
+        if (!this.ctx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (!AC) return;
+          this.ctx = new AC();
+          const sr = this.ctx.sampleRate;
+          this.noiseBuf = this.ctx.createBuffer(1, sr * 1.2, sr);
+          const data = this.noiseBuf.getChannelData(0);
+          let b0 = 0;
+          for (let i = 0; i < data.length; i++) {
+            const w = Math.random() * 2 - 1;
+            b0 = 0.96 * b0 + w * 0.08;
+            data[i] = w * 0.45 + b0 * 0.6;
+          }
+        }
+        if (this.ctx && this.ctx.state === 'suspended') this.ctx.resume().catch(() => {});
+      }
+      ready() { return state.soundOn && this.ctx && this.ctx.state === 'running'; }
+      playPour(type) {
+        if (!this.ready()) return;
+        const t = this.ctx.currentTime;
+        if (type === 'ice') {
+          [1650, 2120, 1420].forEach((f, idx) => {
+            const o = this.ctx.createOscillator();
+            const g = this.ctx.createGain();
+            o.type = 'triangle';
+            o.frequency.setValueAtTime(f + Math.random() * 240, t + idx * 0.045);
+            g.gain.setValueAtTime(0.001, t + idx * 0.045);
+            g.gain.exponentialRampToValueAtTime(0.11, t + idx * 0.045 + 0.01);
+            g.gain.exponentialRampToValueAtTime(0.001, t + idx * 0.045 + 0.14);
+            o.connect(g).connect(this.ctx.destination);
+            o.start(t + idx * 0.045);
+            o.stop(t + idx * 0.045 + 0.16);
+          });
+          return;
+        }
+        if (type === 'syrup' || type === 'whip') {
+          const o = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          o.type = 'sine';
+          const fStart = type === 'whip' ? 520 : 280;
+          o.frequency.setValueAtTime(fStart, t);
+          o.frequency.exponentialRampToValueAtTime(fStart * 0.42, t + 0.16);
+          g.gain.setValueAtTime(0.14, t);
+          g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+          o.connect(g).connect(this.ctx.destination);
+          o.start(t); o.stop(t + 0.2);
+          return;
+        }
+        // Liquid / foam hiss
+        if (!this.noiseBuf) return;
+        const src = this.ctx.createBufferSource();
+        src.buffer = this.noiseBuf;
+        const flt = this.ctx.createBiquadFilter();
+        flt.type = type === 'foam' ? 'bandpass' : 'lowpass';
+        flt.frequency.setValueAtTime(type === 'foam' ? 1700 : 720, t);
+        flt.Q.value = type === 'foam' ? 1.4 : 0.8;
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.001, t);
+        g.gain.linearRampToValueAtTime(type === 'foam' ? 0.11 : 0.16, t + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+        src.connect(flt).connect(g).connect(this.ctx.destination);
+        src.start(t); src.stop(t + 0.36);
+      }
+      playBell() {
+        if (!this.ready()) return;
+        const t = this.ctx.currentTime;
+        [987.77, 1318.5].forEach((f, i) => {
+          const o = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          o.type = 'sine';
+          o.frequency.setValueAtTime(f, t + i * 0.09);
+          g.gain.setValueAtTime(0.001, t + i * 0.09);
+          g.gain.linearRampToValueAtTime(0.09, t + i * 0.09 + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.09 + 0.55);
+          o.connect(g).connect(this.ctx.destination);
+          o.start(t + i * 0.09); o.stop(t + i * 0.09 + 0.6);
+        });
+      }
+      playServe(perfect) {
+        if (!this.ready()) return;
+        const t = this.ctx.currentTime;
+        const notes = perfect ? [523.25, 659.25, 783.99, 1046.5] : [523.25, 659.25, 783.99];
+        notes.forEach((f, i) => {
+          const o = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          o.type = 'triangle';
+          o.frequency.setValueAtTime(f, t + i * 0.075);
+          g.gain.setValueAtTime(0.001, t + i * 0.075);
+          g.gain.linearRampToValueAtTime(0.12, t + i * 0.075 + 0.015);
+          g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.075 + 0.35);
+          o.connect(g).connect(this.ctx.destination);
+          o.start(t + i * 0.075); o.stop(t + i * 0.075 + 0.38);
+        });
+      }
+      playError() {
+        if (!this.ready()) return;
+        const t = this.ctx.currentTime;
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = 'sawtooth';
+        o.frequency.setValueAtTime(190, t);
+        o.frequency.linearRampToValueAtTime(135, t + 0.22);
+        g.gain.setValueAtTime(0.07, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.24);
+        o.connect(g).connect(this.ctx.destination);
+        o.start(t); o.stop(t + 0.26);
+      }
+      playTrash() {
+        if (!this.ready()) return;
+        const t = this.ctx.currentTime;
+        const o = this.ctx.createOscillator();
+        const g = this.ctx.createGain();
+        o.type = 'sine';
+        o.frequency.setValueAtTime(210, t);
+        o.frequency.exponentialRampToValueAtTime(80, t + 0.12);
+        g.gain.setValueAtTime(0.12, t);
+        g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+        o.connect(g).connect(this.ctx.destination);
+        o.start(t); o.stop(t + 0.16);
+      }
+      playUpgrade() {
+        if (!this.ready()) return;
+        const t = this.ctx.currentTime;
+        [440, 554.37, 659.25, 880].forEach((f, i) => {
+          const o = this.ctx.createOscillator();
+          const g = this.ctx.createGain();
+          o.type = 'triangle';
+          o.frequency.setValueAtTime(f, t + i * 0.07);
+          g.gain.setValueAtTime(0.001, t + i * 0.07);
+          g.gain.linearRampToValueAtTime(0.13, t + i * 0.07 + 0.02);
+          g.gain.exponentialRampToValueAtTime(0.001, t + i * 0.07 + 0.4);
+          o.connect(g).connect(this.ctx.destination);
+          o.start(t + i * 0.07); o.stop(t + i * 0.07 + 0.42);
+        });
+      }
+    }
+    const sfx = new SoundFX();
+
+    // ==================== PROCEDURAL TEXTURES ====================
+    function makeWoodTexture(base, stripe, repeatX, repeatY) {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = base; ctx.fillRect(0, 0, 256, 256);
+      for (let i = 0; i < 42; i++) {
+        ctx.fillStyle = i % 2 === 0 ? stripe : 'rgba(255,255,255,0.03)';
+        ctx.fillRect(0, i * 6 + Math.sin(i) * 2, 256, 2 + (i % 3));
+      }
+      ctx.strokeStyle = 'rgba(0,0,0,0.18)'; ctx.lineWidth = 2;
+      for (let y = 0; y < 256; y += 64) {
+        ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(256, y); ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(repeatX, repeatY);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+    function makeTileTexture() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      const s = 64;
+      for (let y = 0; y < 4; y++) {
+        for (let x = 0; x < 4; x++) {
+          ctx.fillStyle = (x + y) % 2 === 0 ? '#e6d7c3' : '#d2bfa6';
+          ctx.fillRect(x * s, y * s, s, s);
+          ctx.strokeStyle = 'rgba(90,65,45,0.18)';
+          ctx.strokeRect(x * s, y * s, s, s);
+        }
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(6, 5);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+    function makeMarbleTexture() {
+      const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#f3ece2'; ctx.fillRect(0, 0, 256, 256);
+      ctx.strokeStyle = 'rgba(130,115,100,0.18)';
+      for (let i = 0; i < 16; i++) {
+        ctx.lineWidth = 1 + (i % 3);
+        ctx.beginPath();
+        let x = Math.random() * 256, y = Math.random() * 256;
+        ctx.moveTo(x, y);
+        for (let k = 0; k < 5; k++) { x += (Math.random() - 0.3) * 60; y += (Math.random() - 0.5) * 40; ctx.lineTo(x, y); }
+        ctx.stroke();
+      }
+      const tex = new THREE.CanvasTexture(c);
+      tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+      tex.repeat.set(3, 1);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+    function makeMenuBoardTexture() {
+      const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#252826'; ctx.fillRect(0, 0, 512, 256);
+      ctx.strokeStyle = '#9c6e44'; ctx.lineWidth = 12; ctx.strokeRect(6, 6, 500, 244);
+      ctx.fillStyle = '#f4c17a'; ctx.font = 'bold 30px sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText('☕ AROMA CAFÉ MENU', 256, 48);
+      ctx.textAlign = 'left'; ctx.font = '20px sans-serif'; ctx.fillStyle = '#f5eee4';
+      const rows = [
+        ['Espresso', '45฿', 'Iced Matcha', '85฿'],
+        ['Iced Americano', '60฿', 'Caramel Macchiato', '90฿'],
+        ['Café Latte', '75฿', 'Mocha Supreme', '95฿']
+      ];
+      rows.forEach((r, idx) => {
+        const y = 102 + idx * 48;
+        ctx.fillText(r[0], 34, y);
+        ctx.fillStyle = '#f4c17a'; ctx.fillText(r[1], 196, y);
+        ctx.fillStyle = '#f5eee4'; ctx.fillText(r[2], 266, y);
+        ctx.fillStyle = '#f4c17a'; ctx.fillText(r[3], 438, y);
+        ctx.fillStyle = '#f5eee4';
+      });
+      const tex = new THREE.CanvasTexture(c);
+      tex.encoding = THREE.sRGBEncoding;
+      return tex;
+    }
+
+    // ==================== THREE.JS SETUP ====================
+    const canvas = document.getElementById('game-canvas');
+    const renderer = new THREE.WebGLRenderer({
+      canvas, antialias: !isMobile, powerPreference: 'high-performance', alpha: false
+    });
+    renderer.outputEncoding = THREE.sRGBEncoding;
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.08;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    renderer.xr.enabled = true;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xcde2f0);
+    scene.fog = new THREE.FogExp2(0xd8c8b6, 0.022);
+
+    const camera = new THREE.PerspectiveCamera(56, window.innerWidth / window.innerHeight, 0.1, 60);
+    const stereoCam = new THREE.StereoCamera();
+    stereoCam.aspect = 0.5;
+    stereoCam.eyeSep = 0.064;
+
+    // First-person barista rig (for clean rotation + WebXR compatibility)
+    const camRig = new THREE.Group();
+    camRig.position.set(0, 1.82, 2.55);
+    camRig.add(camera);
+    scene.add(camRig);
+
+    const BASE_YAW = 0;
+    const BASE_PITCH = -0.19;
+    let targetYaw = BASE_YAW, targetPitch = BASE_PITCH;
+    let curYaw = BASE_YAW, curPitch = BASE_PITCH;
+    let gyroAlpha0 = null, gyroEnabled = false;
+
+    // Lights
+    const hemiLight = new THREE.HemisphereLight(0xfff5e6, 0x8b6b4d, 0.72);
+    scene.add(hemiLight);
+
+    const sunLight = new THREE.DirectionalLight(0xfff0d4, 1.35);
+    sunLight.position.set(6, 9, -6);
+    sunLight.castShadow = true;
+    sunLight.shadow.camera.near = 1;
+    sunLight.shadow.camera.far = 28;
+    const sExt = 7.5;
+    sunLight.shadow.camera.left = -sExt;
+    sunLight.shadow.camera.right = sExt;
+    sunLight.shadow.camera.top = sExt;
+    sunLight.shadow.camera.bottom = -sExt;
+    sunLight.shadow.bias = -0.0005;
+    scene.add(sunLight);
+
+    const warmCounterLight = new THREE.PointLight(0xffcb8c, 1.1, 9, 1.6);
+    warmCounterLight.position.set(0, 2.85, 0.4);
+    scene.add(warmCounterLight);
+
+    const sideWarmLight = new THREE.PointLight(0xffc078, 0.65, 8, 1.8);
+    sideWarmLight.position.set(-2.6, 2.7, -1.6);
+    scene.add(sideWarmLight);
+
+    // Quality management
+    function applyQuality(tier) {
+      let eff = tier;
+      if (tier === 'auto') eff = isMobile ? 'med' : 'high';
+      state.effectiveQuality = eff;
+      if (eff === 'low') {
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.0));
+        renderer.shadowMap.enabled = false;
+        sunLight.castShadow = false;
+        sideWarmLight.visible = false;
+        warmCounterLight.intensity = 1.0;
+      } else if (eff === 'med') {
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.4));
+        renderer.shadowMap.enabled = true;
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.set(1024, 1024);
+        if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
+        sideWarmLight.visible = false;
+        warmCounterLight.intensity = 1.1;
+      } else {
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2.0));
+        renderer.shadowMap.enabled = true;
+        sunLight.castShadow = true;
+        sunLight.shadow.mapSize.set(2048, 2048);
+        if (sunLight.shadow.map) { sunLight.shadow.map.dispose(); sunLight.shadow.map = null; }
+        sideWarmLight.visible = true;
+        warmCounterLight.intensity = 1.25;
+      }
+      renderer.setSize(window.innerWidth, window.innerHeight, false);
+      const lbl = document.getElementById('quality-lbl');
+      if (lbl) lbl.textContent = tier.charAt(0).toUpperCase() + tier.slice(1);
+      document.querySelectorAll('#start-quality-seg button').forEach(b => {
+        b.classList.toggle('active', b.dataset.q === tier);
+      });
+    }
+    applyQuality(state.quality);
+
+    // ==================== BUILD CAFE ENVIRONMENT ====================
+    const woodDarkMat = new THREE.MeshStandardMaterial({ map: makeWoodTexture('#6d4528', '#56351d', 2, 1), roughness: 0.72 });
+    const woodLightMat = new THREE.MeshStandardMaterial({ map: makeWoodTexture('#b88b5d', '#9e7348', 3, 2), roughness: 0.68 });
+    const marbleMat = new THREE.MeshStandardMaterial({ map: makeMarbleTexture(), roughness: 0.25, metalness: 0.06 });
+    const wallMat = new THREE.MeshStandardMaterial({ color: 0xf4eadc, roughness: 0.92 });
+    const brassMat = new THREE.MeshStandardMaterial({ color: 0xd4a456, roughness: 0.3, metalness: 0.85 });
+    const steelMat = new THREE.MeshStandardMaterial({ color: 0xd9dde0, roughness: 0.24, metalness: 0.88 });
+    const darkMetalMat = new THREE.MeshStandardMaterial({ color: 0x2a2624, roughness: 0.48, metalness: 0.6 });
+
+    // Floor
+    const floor = new THREE.Mesh(
+      new THREE.PlaneGeometry(14, 12),
+      new THREE.MeshStandardMaterial({ map: makeTileTexture(), roughness: 0.72 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    // Street / exterior patio
+    const street = new THREE.Mesh(
+      new THREE.PlaneGeometry(36, 18),
+      new THREE.MeshStandardMaterial({ color: 0xc2b8ac, roughness: 0.95 })
+    );
+    street.rotation.x = -Math.PI / 2;
+    street.position.set(0, -0.02, -11);
+    scene.add(street);
+
+    // Exterior trees (sunlit depth outside the glass front)
+    function makeTree(x, z, s = 1) {
+      const g = new THREE.Group();
+      const trunk = new THREE.Mesh(new THREE.CylinderGeometry(0.14 * s, 0.18 * s, 1.8 * s, 8), woodDarkMat);
+      trunk.position.y = 0.9 * s;
+      const foliageMat = new THREE.MeshStandardMaterial({ color: 0x5c9149, roughness: 0.85 });
+      const crown1 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.95 * s, 1), foliageMat);
+      crown1.position.set(0, 2.2 * s, 0);
+      const crown2 = new THREE.Mesh(new THREE.DodecahedronGeometry(0.7 * s, 1), new THREE.MeshStandardMaterial({ color: 0x72ab58, roughness: 0.82 }));
+      crown2.position.set(0.45 * s, 2.55 * s, 0.2 * s);
+      g.add(trunk, crown1, crown2);
+      g.position.set(x, 0, z);
+      scene.add(g);
+    }
+    makeTree(-5.2, -7.8, 1.15);
+    makeTree(4.6, -8.5, 1.25);
+    makeTree(0.2, -10.2, 1.0);
+
+    // Walls
+    const ceiling = new THREE.Mesh(new THREE.PlaneGeometry(14, 12), new THREE.MeshStandardMaterial({ color: 0xeadccb, roughness: 0.95 }));
+    ceiling.rotation.x = Math.PI / 2;
+    ceiling.position.y = 4.2;
+    scene.add(ceiling);
+
+    const leftWall = new THREE.Mesh(new THREE.BoxGeometry(0.25, 4.2, 10), wallMat);
+    leftWall.position.set(-5.6, 2.1, -0.5);
+    leftWall.receiveShadow = true;
+    scene.add(leftWall);
+
+    const rightWall = new THREE.Mesh(new THREE.BoxGeometry(0.25, 4.2, 10), wallMat);
+    rightWall.position.set(5.6, 2.1, -0.5);
+    rightWall.receiveShadow = true;
+    scene.add(rightWall);
+
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(11.4, 4.2, 0.25), wallMat);
+    backWall.position.set(0, 2.1, 4.5);
+    scene.add(backWall);
+
+    // Front panoramic window wall (facing customers outside)
+    const frontLeft = new THREE.Mesh(new THREE.BoxGeometry(2.6, 4.2, 0.25), woodLightMat);
+    frontLeft.position.set(-4.3, 2.1, -5.2);
+    scene.add(frontLeft);
+    const frontRight = new THREE.Mesh(new THREE.BoxGeometry(2.6, 4.2, 0.25), woodLightMat);
+    frontRight.position.set(4.3, 2.1, -5.2);
+    scene.add(frontRight);
+    const frontHeader = new THREE.Mesh(new THREE.BoxGeometry(6.4, 0.95, 0.28), woodDarkMat);
+    frontHeader.position.set(0, 3.72, -5.2);
+    scene.add(frontHeader);
+
+    const glassWall = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.0, 3.25),
+      new THREE.MeshStandardMaterial({ color: 0xdff2fa, transparent: true, opacity: 0.14, roughness: 0.08, metalness: 0.1, side: THREE.DoubleSide })
+    );
+    glassWall.position.set(0, 1.62, -5.2);
+    scene.add(glassWall);
+
+    // Window mullions
+    [-1.4, 1.4].forEach(x => {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(0.1, 3.3, 0.22), darkMetalMat);
+      m.position.set(x, 1.65, -5.2);
+      scene.add(m);
+    });
+
+    // Menu chalkboard hanging inside front wall (or left wall visible to player)
+    const menuBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(3.1, 1.55, 0.08),
+      new THREE.MeshStandardMaterial({ map: makeMenuBoardTexture(), roughness: 0.78 })
+    );
+    menuBoard.position.set(-5.42, 2.35, -1.6);
+    menuBoard.rotation.y = Math.PI / 2;
+    scene.add(menuBoard);
+
+    // Side shelf on right wall
+    const shelf = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.08, 3.2), woodDarkMat);
+    shelf.position.set(5.28, 2.15, -1.4);
+    scene.add(shelf);
+    for (let i = 0; i < 5; i++) {
+      const jar = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.11, 0.11, 0.28, 10),
+        new THREE.MeshStandardMaterial({ color: [0x6e472b, 0xc98a4a, 0x528f3b, 0xe8d9c5, 0x4e2816][i], roughness: 0.35 })
+      );
+      jar.position.set(5.25, 2.33, -2.5 + i * 0.55);
+      scene.add(jar);
+    }
+
+    // Pendant lamps
+    function addPendant(x, z) {
+      const g = new THREE.Group();
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.015, 0.015, 1.1, 6), darkMetalMat);
+      cord.position.y = 3.65;
+      const shade = new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.22, 16, 1, true), darkMetalMat);
+      shade.material.side = THREE.DoubleSide;
+      shade.position.y = 3.05;
+      const bulb = new THREE.Mesh(
+        new THREE.SphereGeometry(0.08, 10, 10),
+        new THREE.MeshBasicMaterial({ color: 0xffe4ad })
+      );
+      bulb.position.y = 2.97;
+      g.add(cord, shade, bulb);
+      g.position.set(x, 0, z);
+      scene.add(g);
+    }
+    addPendant(-1.5, 0.3);
+    addPendant(0, 0.3);
+    addPendant(1.5, 0.3);
+
+    // ==================== BARISTA COUNTER ====================
+    const counterGroup = new THREE.Group();
+    const counterBody = new THREE.Mesh(new THREE.BoxGeometry(5.6, 0.96, 1.25), woodDarkMat);
+    counterBody.position.set(0, 0.48, 0.45);
+    counterBody.castShadow = true;
+    counterBody.receiveShadow = true;
+    counterGroup.add(counterBody);
+
+    // Wood slats on customer-facing side
+    for (let i = -12; i <= 12; i++) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.88, 0.04), woodLightMat);
+      slat.position.set(i * 0.21, 0.48, -0.19);
+      counterGroup.add(slat);
+    }
+
+    // Marble countertop
+    const counterTop = new THREE.Mesh(new THREE.BoxGeometry(5.85, 0.1, 1.48), marbleMat);
+    counterTop.position.set(0, 1.01, 0.45);
+    counterTop.receiveShadow = true;
+    counterTop.castShadow = true;
+    counterGroup.add(counterTop);
+    scene.add(counterGroup);
+
+    // ==================== ESPRESSO MACHINE & PROPS ====================
+    const machineGroup = new THREE.Group();
+    machineGroup.position.set(-1.35, 1.06, 0.5);
+    const mBase = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.1, 0.62), darkMetalMat);
+    mBase.position.y = 0.05;
+    const mBack = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.64, 0.34), steelMat);
+    mBack.position.set(0, 0.4, 0.12);
+    mBack.castShadow = true;
+    const mTop = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.14, 0.58), steelMat);
+    mTop.position.set(0, 0.72, 0.0);
+    mTop.castShadow = true;
+    const mBrassTrim = new THREE.Mesh(new THREE.BoxGeometry(0.93, 0.04, 0.59), brassMat);
+    mBrassTrim.position.set(0, 0.79, 0.0);
+    const groupHead = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.11, 0.14, 14), brassMat);
+    groupHead.position.set(0, 0.56, -0.14);
+    const portafilter = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.24, 8), woodDarkMat);
+    portafilter.rotation.x = Math.PI / 2;
+    portafilter.position.set(0, 0.51, -0.27);
+    const steamWand = new THREE.Mesh(new THREE.CylinderGeometry(0.014, 0.014, 0.34, 8), steelMat);
+    steamWand.position.set(0.32, 0.46, -0.14);
+    steamWand.rotation.z = -0.22;
+    const powerLed = new THREE.Mesh(new THREE.SphereGeometry(0.025, 8, 8), new THREE.MeshBasicMaterial({ color: 0xffb347 }));
+    powerLed.position.set(-0.32, 0.68, -0.28);
+    machineGroup.add(mBase, mBack, mTop, mBrassTrim, groupHead, portafilter, steamWand, powerLed);
+    scene.add(machineGroup);
+
+    // Extra Pro Espresso Module (unlocked by 'machine' upgrade)
+    const proMachineExtra = new THREE.Group();
+    const g2 = groupHead.clone(); g2.position.set(0.24, 0.56, -0.14);
+    const g3 = groupHead.clone(); g3.position.set(-0.24, 0.56, -0.14);
+    const gauge = new THREE.Mesh(new THREE.CylinderGeometry(0.075, 0.075, 0.04, 16), brassMat);
+    gauge.rotation.x = Math.PI / 2; gauge.position.set(0, 0.87, -0.18);
+    const gaugeFace = new THREE.Mesh(new THREE.CircleGeometry(0.06, 16), new THREE.MeshBasicMaterial({ color: 0xfff8eb }));
+    gaugeFace.position.set(0, 0.87, -0.205);
+    gaugeFace.rotation.y = Math.PI;
+    proMachineExtra.add(g2, g3, gauge, gaugeFace);
+    proMachineExtra.visible = false;
+    machineGroup.add(proMachineExtra);
+
+    // Syrup rack (right side of counter)
+    const syrupRack = new THREE.Group();
+    syrupRack.position.set(1.28, 1.06, 0.55);
+    const rackTray = new THREE.Mesh(new THREE.BoxGeometry(0.95, 0.04, 0.4), woodDarkMat);
+    syrupRack.add(rackTray);
+    const bottleColors = [0xd4822a, 0x4e2816, 0x528f3b, 0xf6efe0];
+    bottleColors.forEach((col, i) => {
+      const b = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.072, 0.078, 0.32, 12),
+        new THREE.MeshStandardMaterial({ color: col, roughness: 0.22, metalness: 0.05 })
+      );
+      b.position.set(-0.33 + i * 0.22, 0.18, 0);
+      b.castShadow = true;
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.025, 0.09, 8), brassMat);
+      cap.position.set(-0.33 + i * 0.22, 0.38, 0);
+      syrupRack.add(b, cap);
+    });
+    scene.add(syrupRack);
+
+    // Ice Bucket
+    const iceBucket = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.13, 0.24, 14), steelMat);
+    iceBucket.position.set(0.68, 1.18, 0.65);
+    iceBucket.castShadow = true;
+    scene.add(iceBucket);
+
+    // Cozy decor upgrades group
+    const decorGroup = new THREE.Group();
+    function addPlant(x, z, scale = 1) {
+      const pg = new THREE.Group();
+      const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.22 * scale, 0.16 * scale, 0.34 * scale, 12), new THREE.MeshStandardMaterial({ color: 0xc2704a, roughness: 0.8 }));
+      pot.position.y = 0.17 * scale; pot.castShadow = true;
+      pg.add(pot);
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const leaf = new THREE.Mesh(new THREE.ConeGeometry(0.14 * scale, 0.48 * scale, 6), new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? 0x3e7a44 : 0x569652, roughness: 0.72 }));
+        leaf.position.set(Math.cos(ang) * 0.12 * scale, 0.44 * scale, Math.sin(ang) * 0.12 * scale);
+        leaf.rotation.z = -Math.cos(ang) * 0.48;
+        leaf.rotation.x = Math.sin(ang) * 0.48;
+        pg.add(leaf);
+      }
+      pg.position.set(x, 0, z);
+      decorGroup.add(pg);
+    }
+    addPlant(-2.4, 0.9, 1.15);
+    addPlant(2.55, 0.9, 1.05);
+    addPlant(-4.4, -3.5, 1.35);
+    addPlant(4.4, -3.5, 1.35);
+    decorGroup.visible = false;
+    scene.add(decorGroup);
+
+    // Fairy lights (decor lv 2+)
+    const fairyGroup = new THREE.Group();
+    for (let i = -10; i <= 10; i++) {
+      const b = new THREE.Mesh(new THREE.SphereGeometry(0.045, 6, 6), new THREE.MeshBasicMaterial({ color: 0xffe099 }));
+      b.position.set(i * 0.32, 3.15 + Math.sin(i * 0.5) * 0.14, -4.95);
+      fairyGroup.add(b);
+    }
+    fairyGroup.visible = false;
+    scene.add(fairyGroup);
+
+    // Café seating upgrade group
+    const seatingGroup = new THREE.Group();
+    [[-3.6, -2.5], [3.6, -2.5]].forEach(([tx, tz]) => {
+      const top = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 0.06, 16), woodLightMat);
+      top.position.set(tx, 0.76, tz); top.castShadow = true; top.receiveShadow = true;
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.08, 0.74, 8), darkMetalMat);
+      leg.position.set(tx, 0.37, tz);
+      seatingGroup.add(top, leg);
+      [-0.78, 0.78].forEach(ox => {
+        const seat = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.06, 0.36), woodDarkMat);
+        seat.position.set(tx + ox, 0.46, tz);
+        const cLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.03, 0.03, 0.46, 6), darkMetalMat);
+        cLeg.position.set(tx + ox, 0.23, tz);
+        seatingGroup.add(seat, cLeg);
+      });
+    });
+    seatingGroup.visible = false;
+    scene.add(seatingGroup);
+
+    // Artisan Signboard (sign upgrade)
+    const signGroup = new THREE.Group();
+    const sc = document.createElement('canvas'); sc.width = 512; sc.height = 128;
+    const sctx = sc.getContext('2d');
+    sctx.fillStyle = '#24160e'; sctx.fillRect(0, 0, 512, 128);
+    sctx.strokeStyle = '#f4c17a'; sctx.lineWidth = 6; sctx.strokeRect(8, 8, 496, 112);
+    sctx.fillStyle = '#ffd994'; sctx.font = 'bold 54px sans-serif'; sctx.textAlign = 'center';
+    sctx.fillText('✦ AROMA CAFÉ ✦', 256, 82);
+    const signTex = new THREE.CanvasTexture(sc); signTex.encoding = THREE.sRGBEncoding;
+    const signBoard = new THREE.Mesh(
+      new THREE.BoxGeometry(2.8, 0.7, 0.08),
+      new THREE.MeshBasicMaterial({ map: signTex })
+    );
+    signBoard.position.set(0, 3.62, -5.02);
+    signGroup.add(signBoard);
+    signGroup.visible = false;
+    scene.add(signGroup);
+
+    // ==================== HERO 3D LAYERED CUP ====================
+    const cupHomePos = new THREE.Vector3(0, 1.07, 0.62);
+    const cupGroup = new THREE.Group();
+    cupGroup.position.copy(cupHomePos);
+    scene.add(cupGroup);
+
+    // Wooden coaster
+    const coaster = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.34, 0.04, 24), woodDarkMat);
+    coaster.position.y = 0.02;
+    coaster.receiveShadow = true;
+    cupGroup.add(coaster);
+
+    // Transparent glass body
+    const cupMat = new THREE.MeshPhysicalMaterial({
+      color: 0xffffff, transparent: true, opacity: 0.24, roughness: 0.08, metalness: 0.05,
+      clearcoat: 1.0, clearcoatRoughness: 0.08, depthWrite: false, side: THREE.DoubleSide
+    });
+    const cupOuter = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.21, 0.86, 28, 1, true), cupMat);
+    cupOuter.position.y = 0.47;
+    cupGroup.add(cupOuter);
+
+    // Thick glass base
+    const cupBase = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.21, 0.205, 0.06, 24),
+      new THREE.MeshStandardMaterial({ color: 0xeef6fa, transparent: true, opacity: 0.55, roughness: 0.12 })
+    );
+    cupBase.position.y = 0.07;
+    cupGroup.add(cupBase);
+
+    // Rim ring (turns golden with Cupware upgrade!)
+    const cupRimMat = new THREE.MeshStandardMaterial({ color: 0xeef4f8, roughness: 0.2, metalness: 0.3 });
+    const cupRim = new THREE.Mesh(new THREE.TorusGeometry(0.26, 0.015, 10, 28), cupRimMat);
+    cupRim.rotation.x = Math.PI / 2;
+    cupRim.position.y = 0.90;
+    cupGroup.add(cupRim);
+
+    // Dynamic liquid layer container
+    const layersGroup = new THREE.Group();
+    layersGroup.position.y = 0.10;
+    cupGroup.add(layersGroup);
+
+    // Pour stream animation mesh
+    const pourStream = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.032, 0.022, 1.05, 10),
+      new THREE.MeshStandardMaterial({ color: 0x3b1f10, roughness: 0.2, transparent: true, opacity: 0.92 })
+    );
+    pourStream.position.set(0, 1.18, 0);
+    pourStream.visible = false;
+    cupGroup.add(pourStream);
+    let pourTimer = 0;
+
+    // Cup slosh / bounce state
+    let cupBounce = 0;
+    let cupServingAnim = null;
+
+    // Particles (steam, sparkles, splashes)
+    const particles = [];
+    const particleGeo = new THREE.SphereGeometry(0.036, 7, 7);
+    function spawnParticles(pos, color, count, upSpeed, spread, life, isSteam = false) {
+      if (state.effectiveQuality === 'low' && count > 4) count = Math.ceil(count * 0.5);
+      for (let i = 0; i < count; i++) {
+        const m = new THREE.Mesh(
+          particleGeo,
+          new THREE.MeshBasicMaterial({ color, transparent: true, opacity: isSteam ? 0.35 : 0.92, depthWrite: false })
+        );
+        m.position.copy(pos);
+        m.position.x += (Math.random() - 0.5) * spread;
+        m.position.z += (Math.random() - 0.5) * spread;
+        const scale = isSteam ? (1.2 + Math.random() * 0.8) : (0.6 + Math.random() * 0.8);
+        m.scale.setScalar(scale);
+        scene.add(m);
+        particles.push({
+          mesh: m,
+          vx: (Math.random() - 0.5) * (isSteam ? 0.18 : 1.1),
+          vy: upSpeed * (0.65 + Math.random() * 0.65),
+          vz: (Math.random() - 0.5) * (isSteam ? 0.18 : 1.1),
+          life, maxLife: life, isSteam
+        });
+      }
+    }
+
+    function getCupRadiusAt(yLocal) {
+      const t = Math.min(1, Math.max(0, yLocal / 0.80));
+      return 0.195 + t * 0.048;
+    }
+
+    function clearCup3D() {
+      while (layersGroup.children.length > 0) {
+        const obj = layersGroup.children.pop();
+        obj.traverse(ch => {
+          if (ch.geometry) ch.geometry.dispose();
+          if (ch.material) ch.material.dispose();
+        });
+      }
+    }
+
+    function addLayer3D(ingId) {
+      const ing = ING_MAP[ingId];
+      if (!ing) return;
+      let curY = 0;
+      for (const ch of layersGroup.children) curY += (ch.userData.layerH || 0);
+
+      const remain = Math.max(0.05, 0.78 - curY);
+      const h = ing.type === 'whip' ? 0.18 : Math.min(ing.height * 0.66, remain);
+      const rBot = getCupRadiusAt(curY);
+      const rTop = getCupRadiusAt(curY + h);
+
+      const holder = new THREE.Group();
+      holder.position.y = curY;
+      holder.userData.layerH = ing.type === 'whip' ? 0.08 : h;
+      holder.userData.targetScaleY = 1;
+      holder.scale.y = 0.05;
+
+      if (ing.type === 'ice') {
+        const iceMat = new THREE.MeshStandardMaterial({
+          color: 0xdff6ff, transparent: true, opacity: 0.72, roughness: 0.12, metalness: 0.08
+        });
+        for (let i = 0; i < 4; i++) {
+          const cube = new THREE.Mesh(new THREE.BoxGeometry(0.105, 0.095, 0.105), iceMat);
+          const ang = (i / 4) * Math.PI * 2 + Math.random() * 0.5;
+          cube.position.set(Math.cos(ang) * (rBot * 0.42), h * 0.45 + (i % 2) * 0.04, Math.sin(ang) * (rBot * 0.42));
+          cube.rotation.set(Math.random(), Math.random(), Math.random());
+          holder.add(cube);
+        }
+        // Subtle icy water ring
+        const water = new THREE.Mesh(
+          new THREE.CylinderGeometry(rTop * 0.96, rBot * 0.96, h * 0.65, 18),
+          new THREE.MeshStandardMaterial({ color: 0xbfe8f7, transparent: true, opacity: 0.25, roughness: 0.1 })
+        );
+        water.position.y = h * 0.35;
+        holder.add(water);
+      } else if (ing.type === 'whip') {
+        const whipMat = new THREE.MeshStandardMaterial({ color: 0xfffaf2, roughness: 0.65 });
+        const puff1 = new THREE.Mesh(new THREE.SphereGeometry(rTop * 0.92, 16, 12), whipMat);
+        puff1.scale.set(1, 0.52, 1); puff1.position.y = 0.04;
+        const puff2 = new THREE.Mesh(new THREE.SphereGeometry(rTop * 0.65, 14, 10), whipMat);
+        puff2.scale.set(1, 0.62, 1); puff2.position.y = 0.13;
+        const peak = new THREE.Mesh(new THREE.ConeGeometry(rTop * 0.36, 0.16, 12), whipMat);
+        peak.position.y = 0.24;
+        holder.add(puff1, puff2, peak);
+      } else {
+        const col = new THREE.Color(ing.color);
+        const mat = new THREE.MeshStandardMaterial({
+          color: col,
+          roughness: ing.type === 'foam' ? 0.85 : 0.22,
+          metalness: ing.type === 'syrup' ? 0.08 : 0.02
+        });
+        const cyl = new THREE.Mesh(new THREE.CylinderGeometry(rTop, rBot, h, 24), mat);
+        cyl.position.y = h / 2;
+        cyl.castShadow = false;
+        holder.add(cyl);
+
+        // Caramel drizzle streaks for extra visual appeal
+        if (ing.id === 'caramel') {
+          const drip = new THREE.Mesh(new THREE.TorusGeometry(rTop * 0.94, 0.018, 6, 20), mat);
+          drip.rotation.x = Math.PI / 2;
+          drip.position.y = h * 0.9;
+          holder.add(drip);
+        }
+      }
+
+      layersGroup.add(holder);
+
+      // Pour stream visual
+      pourStream.material.color.set(ing.color);
+      pourStream.visible = true;
+      const speedFactor = 1 / (1 + state.upgrades.machine * 0.2);
+      pourTimer = 0.34 * speedFactor;
+      cupBounce = 0.16;
+
+      // Splash/steam particles
+      const worldTop = cupGroup.position.clone().add(new THREE.Vector3(0, 0.15 + curY + h, 0));
+      spawnParticles(worldTop, ing.color, 6, 0.85, 0.18, 0.45, false);
+      if (ing.hot) spawnParticles(worldTop, 0xffffff, 4, 0.55, 0.16, 0.95, true);
+    }
+
+    // ==================== UPGRADE VISUAL SYNC ====================
+    function syncUpgradeVisuals() {
+      proMachineExtra.visible = state.upgrades.machine >= 1;
+      decorGroup.visible = state.upgrades.decor >= 1;
+      fairyGroup.visible = state.upgrades.decor >= 2;
+      seatingGroup.visible = state.upgrades.seating >= 1;
+      signGroup.visible = state.upgrades.sign >= 1;
+      if (state.upgrades.cups >= 1) {
+        cupRimMat.color.setHex(0xebb854);
+        cupRimMat.metalness = 0.9;
+        cupRimMat.roughness = 0.22;
+      } else {
+        cupRimMat.color.setHex(0xeef4f8);
+        cupRimMat.metalness = 0.3;
+        cupRimMat.roughness = 0.2;
+      }
+    }
+    syncUpgradeVisuals();
+
+    // ==================== CUSTOMERS SYSTEM ====================
+    const customers = [];
+    let nextCustId = 1;
+    let spawnTimer = 1.6;
+    const SKIN_TONES = [0xf2c9a0, 0xe0ac82, 0xc6865e, 0xf7d8ba, 0xa87049];
+    const SHIRT_COLORS = [0xc95b48, 0x3b6ea5, 0x4b8a5b, 0xd4943a, 0x7b5e8f, 0x3b8c8c, 0xd66b85];
+    const HAIR_COLORS = [0x241914, 0x4a2f1d, 0x8c5b2f, 0x1a1a1d, 0x6b3a24];
+
+    const COUNTER_SLOTS = [
+      new THREE.Vector3(-1.25, 0, -1.15),
+      new THREE.Vector3(1.25,  0, -1.15),
+      new THREE.Vector3(-2.35, 0, -1.15),
+      new THREE.Vector3(2.35,  0, -1.15)
+    ];
+
+    function getMaxCustomers() { return 3 + Math.min(1, state.upgrades.seating); }
+
+    function makeCustomerMesh() {
+      const g = new THREE.Group();
+      const skin = new THREE.MeshStandardMaterial({ color: SKIN_TONES[Math.floor(Math.random() * SKIN_TONES.length)], roughness: 0.72 });
+      const shirt = new THREE.MeshStandardMaterial({ color: SHIRT_COLORS[Math.floor(Math.random() * SHIRT_COLORS.length)], roughness: 0.75 });
+      const pants = new THREE.MeshStandardMaterial({ color: 0x2e3440, roughness: 0.8 });
+      const hair = new THREE.MeshStandardMaterial({ color: HAIR_COLORS[Math.floor(Math.random() * HAIR_COLORS.length)], roughness: 0.85 });
+
+      const legL = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.56, 0.16), pants);
+      legL.position.set(-0.11, 0.28, 0); legL.castShadow = true;
+      const legR = legL.clone(); legR.position.x = 0.11;
+
+      const torso = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.56, 0.28), shirt);
+      torso.position.y = 0.84; torso.castShadow = true;
+
+      const armL = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.48, 0.13), shirt);
+      armL.position.set(-0.31, 0.84, 0);
+      const armR = armL.clone(); armR.position.x = 0.31;
+
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.21, 14, 12), skin);
+      head.position.y = 1.36; head.castShadow = true;
+
+      const hairCap = new THREE.Mesh(new THREE.SphereGeometry(0.22, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), hair);
+      hairCap.position.y = 1.39;
+
+      // Simple expressive eyes
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x1b1512 });
+      const eyeL = new THREE.Mesh(new THREE.SphereGeometry(0.025, 6, 6), eyeMat);
+      eyeL.position.set(-0.07, 1.37, 0.185);
+      const eyeR = eyeL.clone(); eyeR.position.x = 0.07;
+
+      g.add(legL, legR, torso, armL, armR, head, hairCap, eyeL, eyeR);
+      g.userData = { legL, legR, armL, armR, head };
+      return g;
+    }
+
+    const bubblesLayer = document.getElementById('bubbles-layer');
+
+    function createOrderBubble(cust) {
+      const el = document.createElement('div');
+      el.className = 'order-bubble';
+      el.dataset.cid = String(cust.id);
+      const layersHtml = cust.recipe.layers.map(id => {
+        const ing = ING_MAP[id];
+        return `<div class="layer-chip" style="background:${ing.color};color:${ing.text}">${ing.short}</div>`;
+      }).join('');
+      const price = getDrinkPrice(cust.recipe);
+      el.innerHTML = `
+        <div class="bubble-title"><span>${cust.recipe.name}</span><span class="bubble-price">${price}฿</span></div>
+        <div class="bubble-layers">${layersHtml}</div>
+        <div class="patience-track"><div class="patience-fill"></div></div>
+      `;
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        selectCustomer(cust.id);
+      });
+      bubblesLayer.appendChild(el);
+      cust.bubbleEl = el;
+      cust.patienceEl = el.querySelector('.patience-fill');
+    }
+
+    function getDrinkPrice(recipe) {
+      const bonus = state.upgrades.cups * 12;
+      const mult = 1 + state.upgrades.machine * 0.15;
+      return Math.round((recipe.price + bonus) * mult);
+    }
+
+    function selectCustomer(id) {
+      state.selectedCustomerId = id;
+      customers.forEach(c => {
+        if (c.bubbleEl) c.bubbleEl.classList.toggle('selected', c.id === id);
+      });
+      updateServeButton();
+    }
+
+    function spawnCustomer() {
+      const usedSlots = new Set(customers.filter(c => c.phase !== 'leaving').map(c => c.slot));
+      const maxSlots = getMaxCustomers();
+      let freeSlot = -1;
+      for (let i = 0; i < maxSlots; i++) {
+        if (!usedSlots.has(i)) { freeSlot = i; break; }
+      }
+      if (freeSlot === -1) return;
+
+      // Gradually unlock fancier recipes as served count rises
+      const maxRecipeIdx = Math.min(RECIPES.length, 3 + Math.floor(state.served / 2));
+      const recipe = RECIPES[Math.floor(Math.random() * maxRecipeIdx)];
+      const mesh = makeCustomerMesh();
+      const startX = (Math.random() < 0.5 ? -1 : 1) * 4.2;
+      mesh.position.set(startX, 0, -6.4);
+      scene.add(mesh);
+
+      const patienceMax = recipe.patience * (1 + state.upgrades.decor * 0.2);
+      const cust = {
+        id: nextCustId++,
+        mesh,
+        slot: freeSlot,
+        target: COUNTER_SLOTS[freeSlot].clone(),
+        phase: 'entering', // entering | waiting | leaving
+        recipe,
+        patience: patienceMax,
+        patienceMax,
+        walkPhase: Math.random() * 6,
+        bubbleEl: null,
+        patienceEl: null,
+        mood: 'neutral'
+      };
+      customers.push(cust);
+      if (state.started) sfx.playBell();
+    }
+
+    function removeCustomer(cust) {
+      scene.remove(cust.mesh);
+      if (cust.bubbleEl && cust.bubbleEl.parentNode) cust.bubbleEl.parentNode.removeChild(cust.bubbleEl);
+      const idx = customers.indexOf(cust);
+      if (idx >= 0) customers.splice(idx, 1);
+      if (state.selectedCustomerId === cust.id) {
+        const next = customers.find(c => c.phase === 'waiting');
+        state.selectedCustomerId = next ? next.id : null;
+        if (next && next.bubbleEl) next.bubbleEl.classList.add('selected');
+      }
+    }
+
+    // ==================== GAMEPLAY LOGIC ====================
+    function addIngredient(ingId) {
+      if (!state.started || state.busyServing) return;
+      if (state.cupLayers.length >= 6) {
+        showToast('แก้วเต็มแล้ว! กดเสิร์ฟหรือเททิ้ง', 'bad');
+        sfx.playError();
+        return;
+      }
+      sfx.init();
+      state.cupLayers.push(ingId);
+      addLayer3D(ingId);
+      sfx.playPour(ING_MAP[ingId].type);
+      updateCupHUD();
+      updateServeButton();
+    }
+
+    function trashCup() {
+      if (state.busyServing) return;
+      if (state.cupLayers.length === 0) return;
+      sfx.init();
+      sfx.playTrash();
+      state.cupLayers = [];
+      clearCup3D();
+      updateCupHUD();
+      updateServeButton();
+      showToast('เททิ้งแก้วแล้ว ชงใหม่ได้เลย', '');
+    }
+
+    function evaluateOrder(built, target) {
+      const exact = built.length === target.length && built.every((v, i) => v === target[i]);
+      if (exact) return { grade: 'perfect', mult: 1.35 };
+      const sb = [...built].sort().join(',');
+      const st = [...target].sort().join(',');
+      if (sb === st) return { grade: 'good', mult: 1.05 };
+      return { grade: 'wrong', mult: 0.25 };
+    }
+
+    function serveDrink() {
+      if (!state.started || state.busyServing || state.cupLayers.length === 0) return;
+      let cust = customers.find(c => c.id === state.selectedCustomerId && c.phase === 'waiting');
+      if (!cust) cust = customers.find(c => c.phase === 'waiting');
+      if (!cust) {
+        showToast('ยังไม่มีลูกค้ารอออเดอร์', '');
+        return;
+      }
+      sfx.init();
+      const res = evaluateOrder(state.cupLayers, cust.recipe.layers);
+      state.busyServing = true;
+      updateServeButton();
+
+      cupServingAnim = {
+        cust,
+        res,
+        t: 0,
+        from: cupHomePos.clone(),
+        to: cust.mesh.position.clone().add(new THREE.Vector3(0, 1.15, 0.35))
+      };
+    }
+
+    function finishServe(cust, res) {
+      const base = getDrinkPrice(cust.recipe);
+      const timeBonus = Math.round((cust.patience / cust.patienceMax) * 20);
+      const tipMult = 1 + state.upgrades.decor * 0.15 + state.upgrades.sign * 0.25;
+
+      if (res.grade === 'wrong') {
+        state.combo = 0;
+        state.rating = Math.max(1.0, state.rating - 0.15);
+        const pay = Math.round(base * 0.25);
+        state.coins += pay;
+        sfx.playError();
+        showToast(`สูตรไม่ตรง! ได้รับ ${pay}฿`, 'bad');
+        cust.mood = 'sad';
+      } else {
+        state.combo += 1;
+        state.served += 1;
+        state.rating = Math.min(5.0, state.rating + (res.grade === 'perfect' ? 0.08 : 0.03));
+        const comboBonus = Math.min(0.5, (state.combo - 1) * 0.1);
+        const total = Math.round((base * res.mult + timeBonus * tipMult) * (1 + comboBonus));
+        state.coins += total;
+        sfx.playServe(res.grade === 'perfect');
+        const label = res.grade === 'perfect' ? '✨ เพอร์เฟ็กต์!' : '👍 อร่อยเลย!';
+        showToast(`${label} +${total}฿`, res.grade === 'perfect' ? 'perfect' : 'good');
+        spawnParticles(cust.mesh.position.clone().add(new THREE.Vector3(0, 1.5, 0.2)), 0xffd166, 12, 1.8, 0.45, 0.85, false);
+        cust.mood = 'happy';
+      }
+
+      // Send customer out
+      cust.phase = 'leaving';
+      cust.target = new THREE.Vector3((Math.random() < 0.5 ? -1 : 1) * 4.5, 0, -6.5);
+      if (cust.bubbleEl && cust.bubbleEl.parentNode) {
+        cust.bubbleEl.parentNode.removeChild(cust.bubbleEl);
+        cust.bubbleEl = null;
+      }
+
+      // Reset hero cup
+      state.cupLayers = [];
+      clearCup3D();
+      cupGroup.position.copy(cupHomePos);
+      cupGroup.scale.setScalar(1);
+      state.busyServing = false;
+
+      // Auto-select next waiting customer
+      const next = customers.find(c => c.phase === 'waiting');
+      state.selectedCustomerId = next ? next.id : null;
+      if (next && next.bubbleEl) next.bubbleEl.classList.add('selected');
+
+      updateHUD();
+      updateCupHUD();
+      updateServeButton();
+      saveGame();
+    }
+
+    // ==================== UI RENDERING ====================
+    function buildIngredientButtons() {
+      const grid = document.getElementById('ing-grid');
+      grid.innerHTML = '';
+      INGREDIENTS.forEach(ing => {
+        const btn = document.createElement('button');
+        btn.className = 'ing-btn';
+        btn.innerHTML = `
+          <span class="ing-key">${ing.key}</span>
+          <span class="ing-swatch" style="background:${ing.color}"></span>
+          <span class="ing-name">${ing.name}</span>
+        `;
+        btn.addEventListener('click', () => addIngredient(ing.id));
+        grid.appendChild(btn);
+      });
+    }
+    buildIngredientButtons();
+
+    function updateCupHUD() {
+      const wrap = document.getElementById('cup-tags');
+      if (state.cupLayers.length === 0) {
+        wrap.innerHTML = '<span class="label">(ว่าง — กดส่วนผสมเพื่อเริ่มชง)</span>';
+        return;
+      }
+      wrap.innerHTML = state.cupLayers.map(id => {
+        const ing = ING_MAP[id];
+        return `<span class="cup-tag" style="background:${ing.color};color:${ing.text}">${ing.name}</span>`;
+      }).join('');
+    }
+
+    function updateServeButton() {
+      const btn = document.getElementById('btn-serve');
+      const hasCust = customers.some(c => c.phase === 'waiting');
+      btn.disabled = state.busyServing || state.cupLayers.length === 0 || !hasCust;
+    }
+
+    function updateHUD() {
+      document.getElementById('hud-coins').textContent = state.coins.toLocaleString();
+      document.getElementById('hud-served').textContent = state.served;
+      document.getElementById('hud-rating').textContent = state.rating.toFixed(1);
+      const comboPill = document.getElementById('hud-combo-pill');
+      if (state.combo >= 2) {
+        document.getElementById('hud-combo').textContent = `x${state.combo}`;
+        comboPill.classList.add('show');
+      } else {
+        comboPill.classList.remove('show');
+      }
+    }
+    updateHUD();
+
+    function showToast(msg, cls) {
+      const area = document.getElementById('toast-area');
+      const el = document.createElement('div');
+      el.className = 'toast ' + (cls || '');
+      el.textContent = msg;
+      area.appendChild(el);
+      setTimeout(() => el.remove(), 1850);
+    }
+
+    function renderUpgrades() {
+      document.getElementById('upg-coins').textContent = state.coins.toLocaleString();
+      const list = document.getElementById('upgrade-list');
+      list.innerHTML = '';
+      UPGRADES_DEF.forEach(u => {
+        const lv = state.upgrades[u.id];
+        const maxed = lv >= u.max;
+        const cost = Math.round(u.baseCost * Math.pow(u.mult, lv));
+        const item = document.createElement('div');
+        item.className = 'upgrade-item';
+        item.innerHTML = `
+          <div class="upg-info">
+            <h3>${u.name}</h3>
+            <p>${u.desc}</p>
+            <div class="upg-lv">ระดับ ${lv} / ${u.max}</div>
+          </div>
+          <button class="btn-buy ${maxed ? 'maxed' : ''}" ${maxed || state.coins < cost ? 'disabled' : ''}>
+            ${maxed ? 'เต็มแล้ว ✓' : cost + ' ฿'}
+          </button>
+        `;
+        if (!maxed) {
+          item.querySelector('button').addEventListener('click', () => {
+            if (state.coins < cost) return;
+            state.coins -= cost;
+            state.upgrades[u.id] = lv + 1;
+            sfx.init(); sfx.playUpgrade();
+            syncUpgradeVisuals();
+            updateHUD();
+            renderUpgrades();
+            saveGame();
+            showToast(`อัปเกรด "${u.name}" สำเร็จ!`, 'perfect');
+          });
+        }
+        list.appendChild(item);
+      });
+    }
+
+    // ==================== CONTROLS & INPUT ====================
+    let dragging = false, dragStartX = 0, dragStartY = 0, dragYaw = 0, dragPitch = 0;
+
+    function onPointerDown(e) {
+      if (e.target !== canvas) return;
+      dragging = true;
+      dragStartX = e.clientX;
+      dragStartY = e.clientY;
+      dragYaw = targetYaw;
+      dragPitch = targetPitch;
+    }
+    function onPointerMove(e) {
+      if (!dragging) return;
+      const dx = e.clientX - dragStartX;
+      const dy = e.clientY - dragStartY;
+      const sens = state.vrMode === 'cardboard' ? 0.004 : 0.0028;
+      targetYaw = Math.max(-0.95, Math.min(0.95, dragYaw + dx * sens));
+      targetPitch = Math.max(-0.55, Math.min(0.32, dragPitch + dy * sens));
+    }
+    function onPointerUp(e) {
+      if (!dragging) return;
+      const moved = Math.hypot(e.clientX - dragStartX, e.clientY - dragStartY);
+      dragging = false;
+      if (moved < 8) handleCanvasTap(e.clientX, e.clientY);
+    }
+
+    const raycaster = new THREE.Raycaster();
+    const ndc = new THREE.Vector2();
+    function handleCanvasTap(cx, cy) {
+      ndc.x = (cx / window.innerWidth) * 2 - 1;
+      ndc.y = -(cy / window.innerHeight) * 2 + 1;
+      raycaster.setFromCamera(ndc, camera);
+      for (const c of customers) {
+        if (c.phase !== 'waiting') continue;
+        const hits = raycaster.intersectObject(c.mesh, true);
+        if (hits.length > 0) {
+          selectCustomer(c.id);
+          return;
+        }
+      }
+    }
+
+    canvas.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+
+    window.addEventListener('keydown', (e) => {
+      if (!state.started) return;
+      const k = e.key.toLowerCase();
+      if (k >= '1' && k <= '8') addIngredient(INGREDIENTS[parseInt(k, 10) - 1].id);
+      else if (k === 'enter' || k === ' ') { e.preventDefault(); serveDrink(); }
+      else if (k === 'x' || k === 'backspace') { e.preventDefault(); trashCup(); }
+      else if (k === 'u') openUpgrades();
+      else if (k === 'm') toggleSound();
+    });
+
+    // Buttons
+    document.getElementById('btn-serve').addEventListener('click', serveDrink);
+    document.getElementById('btn-trash').addEventListener('click', trashCup);
+    document.getElementById('btn-upgrades').addEventListener('click', openUpgrades);
+    document.getElementById('btn-close-upg').addEventListener('click', () => {
+      document.getElementById('upgrade-overlay').classList.add('hidden');
+    });
+    document.getElementById('btn-reset-cam').addEventListener('click', () => {
+      targetYaw = BASE_YAW; targetPitch = BASE_PITCH; gyroAlpha0 = null;
+    });
+    document.getElementById('btn-sound').addEventListener('click', toggleSound);
+    document.getElementById('btn-quality').addEventListener('click', () => {
+      const order = ['auto', 'low', 'med', 'high'];
+      const next = order[(order.indexOf(state.quality) + 1) % order.length];
+      state.quality = next;
+      applyQuality(next);
+      showToast(`กราฟิก: ${next.toUpperCase()}`, '');
+    });
+    document.querySelectorAll('#start-quality-seg button').forEach(btn => {
+      btn.addEventListener('click', () => {
+        state.quality = btn.dataset.q;
+        applyQuality(state.quality);
+      });
+    });
+
+    document.getElementById('btn-start').addEventListener('click', () => {
+      sfx.init();
+      state.started = true;
+      document.getElementById('start-overlay').classList.add('hidden');
+      if (customers.length === 0) spawnCustomer();
+      showToast('ยินดีต้อนรับสู่ Aroma Café 3D! ☕', 'good');
+    });
+
+    function openUpgrades() {
+      renderUpgrades();
+      document.getElementById('upgrade-overlay').classList.remove('hidden');
+    }
+    function toggleSound() {
+      state.soundOn = !state.soundOn;
+      document.getElementById('btn-sound').innerHTML = `${state.soundOn ? '🔊' : '🔇'} <span class="btn-lbl">เสียง</span>`;
+    }
+
+    // ==================== VR MODE (WebXR + Cardboard Stereo) ====================
+    function onDeviceOrientation(e) {
+      if (e.beta == null || e.gamma == null || e.alpha == null) return;
+      if (gyroAlpha0 === null) gyroAlpha0 = e.alpha;
+      let dAlpha = e.alpha - gyroAlpha0;
+      if (dAlpha > 180) dAlpha -= 360;
+      if (dAlpha < -180) dAlpha += 360;
+      targetYaw = Math.max(-1.2, Math.min(1.2, THREE.MathUtils.degToRad(dAlpha) * 0.9));
+      targetPitch = Math.max(-0.55, Math.min(0.45, THREE.MathUtils.degToRad(e.beta - 78) * 0.7));
+    }
+
+    async function enableVR() {
+      sfx.init();
+      // Try native WebXR first if supported
+      if (navigator.xr && typeof navigator.xr.isSessionSupported === 'function') {
+        try {
+          const ok = await navigator.xr.isSessionSupported('immersive-vr');
+          if (ok) {
+            const session = await navigator.xr.requestSession('immersive-vr', {
+              optionalFeatures: ['local-floor', 'bounded-floor']
+            });
+            state.vrMode = 'webxr';
+            await renderer.xr.setSession(session);
+            session.addEventListener('end', () => { state.vrMode = 'none'; onResize(); });
+            showToast('เข้าสู่โหมด WebXR VR แล้ว!', 'good');
+            return;
+          }
+        } catch (_) {}
+      }
+
+      // Fallback: Cardboard Stereo Split-Screen Mode (works everywhere!)
+      state.vrMode = 'cardboard';
+      document.body.classList.add('vr-cardboard');
+      gyroAlpha0 = null;
+      if (typeof DeviceOrientationEvent !== 'undefined' && typeof DeviceOrientationEvent.requestPermission === 'function') {
+        try {
+          const perm = await DeviceOrientationEvent.requestPermission();
+          if (perm === 'granted') {
+            window.addEventListener('deviceorientation', onDeviceOrientation);
+            gyroEnabled = true;
+          }
+        } catch (_) {}
+      } else if ('DeviceOrientationEvent' in window) {
+        window.addEventListener('deviceorientation', onDeviceOrientation);
+        gyroEnabled = true;
+      }
+      onResize();
+      showToast('โหมด Cardboard VR เปิดใช้งาน', 'good');
+    }
+
+    function exitVR() {
+      state.vrMode = 'none';
+      document.body.classList.remove('vr-cardboard');
+      if (gyroEnabled) {
+        window.removeEventListener('deviceorientation', onDeviceOrientation);
+        gyroEnabled = false;
+      }
+      renderer.setScissorTest(false);
+      onResize();
+    }
+
+    document.getElementById('btn-vr').addEventListener('click', enableVR);
+    document.getElementById('btn-vr-exit').addEventListener('click', exitVR);
+    document.getElementById('btn-vr-serve').addEventListener('click', serveDrink);
+
+    // ==================== RESIZE ====================
+    function onResize() {
+      const w = window.innerWidth, h = window.innerHeight;
+      camera.aspect = state.vrMode === 'cardboard' ? (w * 0.5) / h : w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h, false);
+    }
+    window.addEventListener('resize', onResize);
+    onResize();
+
+    // ==================== PROJECTION HELPER ====================
+    const tmpVec = new THREE.Vector3();
+    function updateBubblesProjection() {
+      if (state.vrMode === 'cardboard') return;
+      const w = window.innerWidth, h = window.innerHeight;
+      for (const c of customers) {
+        if (!c.bubbleEl) continue;
+        tmpVec.copy(c.mesh.position);
+        tmpVec.y += 2.18;
+        tmpVec.project(camera);
+        if (tmpVec.z > 1) { c.bubbleEl.style.display = 'none'; continue; }
+        c.bubbleEl.style.display = 'block';
+        const sx = (tmpVec.x * 0.5 + 0.5) * w;
+        const sy = (-tmpVec.y * 0.5 + 0.5) * h;
+        c.bubbleEl.style.left = `${Math.max(58, Math.min(w - 58, sx))}px`;
+        c.bubbleEl.style.top = `${Math.max(96, Math.min(h - 165, sy))}px`;
+
+        const ratio = Math.max(0, Math.min(1, c.patience / c.patienceMax));
+        c.patienceEl.style.width = `${ratio * 100}%`;
+        c.patienceEl.style.backgroundColor = ratio > 0.5 ? '#57c278' : ratio > 0.25 ? '#f0ad4e' : '#e05d5d';
+      }
+    }
+
+    // ==================== MAIN LOOP ====================
+    let lastTime = performance.now();
+    let fpsFrames = 0, fpsTimer = 0;
+
+    // Seed 1 ambient customer immediately so the café feels alive behind the start screen
+    spawnCustomer();
+
+    function tick(now) {
+      const dt = Math.min(0.05, (now - lastTime) * 0.001);
+      lastTime = now;
+
+      // FPS counter
+      fpsFrames++; fpsTimer += dt;
+      if (fpsTimer >= 0.6) {
+        const fps = Math.round(fpsFrames / fpsTimer);
+        const fpsEl = document.getElementById('hud-fps');
+        if (fpsEl) fpsEl.textContent = `${fps} FPS`;
+        fpsFrames = 0; fpsTimer = 0;
+      }
+
+      // Smooth camera look (when not in WebXR session)
+      if (state.vrMode !== 'webxr') {
+        curYaw += (targetYaw - curYaw) * Math.min(1, dt * 8);
+        curPitch += (targetPitch - curPitch) * Math.min(1, dt * 8);
+        camera.rotation.order = 'YXZ';
+        camera.rotation.y = curYaw;
+        camera.rotation.x = curPitch;
+      }
+
+      // Animate pour stream
+      if (pourTimer > 0) {
+        pourTimer -= dt;
+        pourStream.scale.x = 0.8 + Math.sin(now * 0.04) * 0.2;
+        if (pourTimer <= 0) pourStream.visible = false;
+      }
+
+      // Animate cup layers growing
+      for (const ch of layersGroup.children) {
+        if (ch.scale.y < 0.999) {
+          ch.scale.y += (1 - ch.scale.y) * Math.min(1, dt * 11);
+        }
+      }
+
+      // Cup bounce squash-and-stretch
+      if (cupBounce > 0.001) {
+        cupBounce *= Math.pow(0.02, dt);
+        cupGroup.scale.set(1 + cupBounce * 0.25, 1 - cupBounce * 0.22, 1 + cupBounce * 0.25);
+      } else if (!cupServingAnim) {
+        cupGroup.scale.set(1, 1, 1);
+      }
+
+      // Serving slide animation
+      if (cupServingAnim) {
+        cupServingAnim.t += dt * 2.1;
+        const p = Math.min(1, cupServingAnim.t);
+        const ease = p * p * (3 - 2 * p);
+        cupGroup.position.lerpVectors(cupServingAnim.from, cupServingAnim.to, ease);
+        cupGroup.position.y += Math.sin(p * Math.PI) * 0.42;
+        cupGroup.scale.setScalar(1 - ease * 0.35);
+        if (p >= 1) {
+          const done = cupServingAnim;
+          cupServingAnim = null;
+          finishServe(done.cust, done.res);
+        }
+      }
+
+      // Update particles
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const pt = particles[i];
+        pt.life -= dt;
+        if (pt.life <= 0) {
+          scene.remove(pt.mesh);
+          pt.mesh.material.dispose();
+          particles.splice(i, 1);
+          continue;
+        }
+        pt.mesh.position.x += pt.vx * dt;
+        pt.mesh.position.y += pt.vy * dt;
+        pt.mesh.position.z += pt.vz * dt;
+        if (!pt.isSteam) pt.vy -= 4.2 * dt;
+        else pt.mesh.scale.addScalar(dt * 0.6);
+        pt.mesh.material.opacity = (pt.life / pt.maxLife) * (pt.isSteam ? 0.32 : 0.9);
+      }
+
+      // Spawn customers
+      const spawnInterval = Math.max(2.4, 5.2 - state.upgrades.seating * 0.9);
+      if (state.started) {
+        spawnTimer -= dt;
+        if (spawnTimer <= 0 && customers.filter(c => c.phase !== 'leaving').length < getMaxCustomers()) {
+          spawnCustomer();
+          spawnTimer = spawnInterval;
+        }
+      }
+
+      // Update customers
+      for (let i = customers.length - 1; i >= 0; i--) {
+        const c = customers[i];
+        const ud = c.mesh.userData;
+        if (c.phase === 'entering' || c.phase === 'leaving') {
+          const dir = tmpVec.subVectors(c.target, c.mesh.position);
+          dir.y = 0;
+          const dist = dir.length();
+          if (dist > 0.08) {
+            dir.normalize();
+            const spd = c.phase === 'entering' ? 1.85 : 2.1;
+            c.mesh.position.addScaledVector(dir, Math.min(dist, spd * dt));
+            c.mesh.rotation.y = Math.atan2(dir.x, dir.z);
+            c.walkPhase += dt * 9;
+            ud.legL.rotation.x = Math.sin(c.walkPhase) * 0.52;
+            ud.legR.rotation.x = -Math.sin(c.walkPhase) * 0.52;
+            ud.armL.rotation.x = -Math.sin(c.walkPhase) * 0.4;
+            ud.armR.rotation.x = Math.sin(c.walkPhase) * 0.4;
+            c.mesh.position.y = Math.abs(Math.sin(c.walkPhase)) * 0.04;
+          } else {
+            ud.legL.rotation.x = ud.legR.rotation.x = 0;
+            ud.armL.rotation.x = ud.armR.rotation.x = 0;
+            c.mesh.position.y = 0;
+            if (c.phase === 'entering') {
+              c.phase = 'waiting';
+              c.mesh.rotation.y = 0; // face barista
+              createOrderBubble(c);
+              if (!state.selectedCustomerId) selectCustomer(c.id);
+              updateServeButton();
+            } else {
+              removeCustomer(c);
+            }
+          }
+        } else if (c.phase === 'waiting') {
+          // Gentle idle bob
+          c.walkPhase += dt * 2.2;
+          c.mesh.position.y = Math.sin(c.walkPhase) * 0.015;
+          if (state.started) {
+            c.patience -= dt;
+            if (c.patience <= 0) {
+              state.combo = 0;
+              state.rating = Math.max(1.0, state.rating - 0.25);
+              showToast('ลูกค้ารอนานเกินไป เดินออกจากร้านแล้ว!', 'bad');
+              sfx.playError();
+              c.phase = 'leaving';
+              c.target = new THREE.Vector3((Math.random() < 0.5 ? -1 : 1) * 4.5, 0, -6.5);
+              if (c.bubbleEl && c.bubbleEl.parentNode) {
+                c.bubbleEl.parentNode.removeChild(c.bubbleEl);
+                c.bubbleEl = null;
+              }
+              updateHUD(); updateServeButton(); saveGame();
+            }
+          }
+        }
+      }
+
+      // Render (Standard, Cardboard Stereo, or WebXR)
+      if (state.vrMode === 'cardboard') {
+        const w = window.innerWidth, h = window.innerHeight;
+        stereoCam.update(camera);
+        renderer.setScissorTest(true);
+        // Left eye
+        renderer.setScissor(0, 0, w / 2, h);
+        renderer.setViewport(0, 0, w / 2, h);
+        renderer.render(scene, stereoCam.cameraL);
+        // Right eye
+        renderer.setScissor(w / 2, 0, w / 2, h);
+        renderer.setViewport(w / 2, 0, w / 2, h);
+        renderer.render(scene, stereoCam.cameraR);
+        renderer.setScissorTest(false);
+      } else {
+        renderer.render(scene, camera);
+      }
+
+      updateBubblesProjection();
+    }
+
+    renderer.setAnimationLoop(tick);
+  })();
+  </script>
+</body>
+</html>
