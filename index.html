@@ -235,6 +235,15 @@
     }
     .btn-upgrade-dock:hover { background: rgba(87, 194, 120, 0.3); }
 
+    .btn-recipe-dock {
+      flex: 1; height: 42px; border-radius: 12px;
+      background: rgba(244, 193, 122, 0.16); border: 1px solid rgba(244, 193, 122, 0.48);
+      color: #ffe8c2; font-family: inherit; font-size: 13.5px; font-weight: 600;
+      cursor: pointer; transition: transform 0.1s, background 0.12s;
+    }
+    .btn-recipe-dock:hover { background: rgba(244, 193, 122, 0.28); }
+    .btn-recipe-dock:active { transform: scale(0.96); }
+
     /* Modal overlays (Start & Upgrades & Settings) */
     .overlay {
       position: fixed; inset: 0; z-index: 50;
@@ -322,6 +331,68 @@
     }
     .btn-buy:disabled { background: rgba(255,255,255,0.14); color: var(--muted); cursor: not-allowed; }
     .btn-buy.maxed { background: rgba(87, 194, 120, 0.25); color: #b7f5ca; }
+
+    /* Recipe Guide modal */
+    .recipe-grid {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px;
+    }
+    .recipe-card {
+      background: rgba(255, 245, 230, 0.06); border: 1px solid var(--border);
+      border-radius: 14px; padding: 10px;
+      display: flex; gap: 10px; align-items: stretch;
+      transition: border-color 0.15s, background 0.15s;
+    }
+    .recipe-card.ordered {
+      border-color: var(--accent-2);
+      background: rgba(229, 154, 74, 0.16);
+      box-shadow: 0 0 0 1px rgba(244, 193, 122, 0.4);
+    }
+    .mini-cup {
+      width: 44px; min-width: 44px; height: 68px; align-self: center;
+      border: 2px solid rgba(255, 245, 230, 0.55);
+      border-top: none;
+      border-radius: 0 0 10px 10px;
+      padding: 3px;
+      display: flex; flex-direction: column-reverse; gap: 2px;
+      background: rgba(255, 255, 255, 0.06);
+      overflow: hidden;
+    }
+    .mini-layer {
+      flex: 1; min-height: 9px; border-radius: 3px;
+      border: 1px solid rgba(0, 0, 0, 0.18);
+    }
+    .recipe-meta {
+      flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: space-between;
+    }
+    .recipe-title {
+      font-size: 13.5px; font-weight: 700; color: var(--cream);
+      display: flex; align-items: center; justify-content: space-between; gap: 4px;
+    }
+    .recipe-price { font-size: 12px; color: var(--accent-2); font-weight: 700; white-space: nowrap; }
+    .recipe-steps {
+      margin: 4px 0 0; padding: 0; list-style: none;
+      font-size: 11.5px; color: var(--muted); line-height: 1.45;
+    }
+    .recipe-steps li {
+      display: flex; align-items: center; gap: 5px;
+    }
+    .step-dot {
+      width: 9px; height: 9px; min-width: 9px; border-radius: 50%;
+      border: 1px solid rgba(255,255,255,0.45);
+    }
+    .recipe-badge {
+      display: inline-block; margin-top: 5px; align-self: flex-start;
+      font-size: 10px; font-weight: 700; padding: 1px 7px; border-radius: 999px;
+      background: rgba(244, 193, 122, 0.25); color: var(--accent-2);
+      border: 1px solid rgba(244, 193, 122, 0.5);
+    }
+    .recipe-note {
+      font-size: 11.5px; color: var(--muted); margin: 0 0 12px; line-height: 1.45;
+    }
+    @media (max-width: 520px) {
+      .recipe-grid { grid-template-columns: 1fr; }
+      .btn-recipe-dock { font-size: 12.5px; }
+    }
 
     /* VR Cardboard overlay elements */
     #vr-divider {
@@ -423,7 +494,8 @@
         <div class="ing-grid" id="ing-grid"></div>
         <div class="action-row">
           <button class="btn-trash" id="btn-trash" title="เททิ้ง (X / Backspace)">🗑️ เททิ้ง</button>
-          <button class="btn-serve" id="btn-serve" disabled>☕ เสิร์ฟเครื่องดื่ม</button>
+          <button class="btn-recipe-dock" id="btn-recipes" title="ดูสูตรเครื่องดื่ม (R)">📖 สูตร</button>
+          <button class="btn-serve" id="btn-serve" disabled>☕ เสิร์ฟ</button>
           <button class="btn-upgrade-dock" id="btn-upgrades" title="อัปเกรดร้าน (U)">✨ อัปเกรด</button>
         </div>
       </div>
@@ -454,7 +526,7 @@
 
       <button class="btn-primary" id="btn-start">▶ เริ่มเปิดร้านกาแฟ</button>
       <p class="hint-text">
-        PC: ปุ่ม 1–8 ใส่ส่วนผสม • Enter/Space เสิร์ฟ • X เททิ้ง • ลากเมาส์หันกล้อง<br>
+        PC: ปุ่ม 1–8 ใส่ส่วนผสม • Enter/Space เสิร์ฟ • R ดูสูตร • X เททิ้ง • ลากเมาส์หันกล้อง<br>
         มือถือ: แตะปุ่มชง &amp; ปัดหน้าจอมองรอบร้าน • VR: กดปุ่ม 🥽 เพื่อเข้าโหมด Cardboard / WebXR
       </p>
     </div>
@@ -469,6 +541,18 @@
       </div>
       <div class="pill" style="margin-bottom:12px;">💰 เหรียญคงเหลือ: <span class="val" id="upg-coins">0</span> ฿</div>
       <div class="upgrade-list" id="upgrade-list"></div>
+    </div>
+  </div>
+
+  <!-- Recipe Book Modal -->
+  <div class="overlay hidden" id="recipe-overlay">
+    <div class="card" style="width:min(100%, 560px);">
+      <div class="modal-head">
+        <h2>📖 สมุดสูตรเครื่องดื่ม</h2>
+        <button class="close-btn" id="btn-close-recipe" aria-label="ปิด">✕</button>
+      </div>
+      <p class="recipe-note">ใส่ส่วนผสมตามลำดับจาก <strong>ล่างขึ้นบน</strong> ในแก้วเพื่อรับโบนัส <strong>เพอร์เฟ็กต์ +35%</strong> ✨</p>
+      <div class="recipe-grid" id="recipe-grid"></div>
     </div>
   </div>
 
@@ -1763,15 +1847,30 @@
       else if (k === 'enter' || k === ' ') { e.preventDefault(); serveDrink(); }
       else if (k === 'x' || k === 'backspace') { e.preventDefault(); trashCup(); }
       else if (k === 'u') openUpgrades();
+      else if (k === 'r') openRecipes();
+      else if (k === 'escape') {
+        document.getElementById('upgrade-overlay').classList.add('hidden');
+        document.getElementById('recipe-overlay').classList.add('hidden');
+      }
       else if (k === 'm') toggleSound();
     });
 
     // Buttons
     document.getElementById('btn-serve').addEventListener('click', serveDrink);
     document.getElementById('btn-trash').addEventListener('click', trashCup);
+    document.getElementById('btn-recipes').addEventListener('click', openRecipes);
+    document.getElementById('btn-close-recipe').addEventListener('click', () => {
+      document.getElementById('recipe-overlay').classList.add('hidden');
+    });
+    document.getElementById('recipe-overlay').addEventListener('click', (e) => {
+      if (e.target.id === 'recipe-overlay') e.target.classList.add('hidden');
+    });
     document.getElementById('btn-upgrades').addEventListener('click', openUpgrades);
     document.getElementById('btn-close-upg').addEventListener('click', () => {
       document.getElementById('upgrade-overlay').classList.add('hidden');
+    });
+    document.getElementById('upgrade-overlay').addEventListener('click', (e) => {
+      if (e.target.id === 'upgrade-overlay') e.target.classList.add('hidden');
     });
     document.getElementById('btn-reset-cam').addEventListener('click', () => {
       targetYaw = BASE_YAW; targetPitch = BASE_PITCH; gyroAlpha0 = null;
@@ -1800,8 +1899,53 @@
     });
 
     function openUpgrades() {
+      document.getElementById('recipe-overlay').classList.add('hidden');
       renderUpgrades();
       document.getElementById('upgrade-overlay').classList.remove('hidden');
+    }
+
+    function renderRecipes() {
+      const grid = document.getElementById('recipe-grid');
+      const orderedIds = new Set(
+        customers.filter(c => c.phase === 'waiting').map(c => c.recipe.id)
+      );
+      const selectedCust = customers.find(c => c.id === state.selectedCustomerId && c.phase === 'waiting');
+      grid.innerHTML = RECIPES.map(r => {
+        const price = getDrinkPrice(r);
+        const isSelectedOrder = selectedCust && selectedCust.recipe.id === r.id;
+        const isOrdered = orderedIds.has(r.id);
+        const miniLayers = r.layers.map(id => {
+          const ing = ING_MAP[id];
+          return `<div class="mini-layer" style="background:${ing.color}" title="${ing.name}"></div>`;
+        }).join('');
+        const steps = r.layers.map((id, idx) => {
+          const ing = ING_MAP[id];
+          return `<li><span class="step-dot" style="background:${ing.color}"></span>${idx + 1}. ${ing.name}</li>`;
+        }).join('');
+        const badge = isSelectedOrder
+          ? '<span class="recipe-badge">★ ออเดอร์ที่เลือกอยู่</span>'
+          : isOrdered
+            ? '<span class="recipe-badge">ลูกค้ารอออเดอร์นี้</span>'
+            : '';
+        return `
+          <div class="recipe-card ${isOrdered ? 'ordered' : ''}">
+            <div class="mini-cup" aria-hidden="true">${miniLayers}</div>
+            <div class="recipe-meta">
+              <div>
+                <div class="recipe-title"><span>${r.name}</span><span class="recipe-price">${price}฿</span></div>
+                <ul class="recipe-steps">${steps}</ul>
+              </div>
+              ${badge}
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function openRecipes() {
+      document.getElementById('upgrade-overlay').classList.add('hidden');
+      renderRecipes();
+      document.getElementById('recipe-overlay').classList.remove('hidden');
     }
     function toggleSound() {
       state.soundOn = !state.soundOn;
