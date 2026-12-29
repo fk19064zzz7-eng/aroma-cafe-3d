@@ -60,6 +60,12 @@
       transform: translate(-50%, -104%) scale(1.06);
       z-index: 15;
     }
+    .order-bubble.match {
+      border-color: #36b368;
+      box-shadow: 0 0 0 3px rgba(87, 194, 120, 0.55), 0 10px 26px rgba(0,0,0,0.38);
+      transform: translate(-50%, -105%) scale(1.08);
+      z-index: 16;
+    }
     .order-bubble::after {
       content: ''; position: absolute; left: 50%; bottom: -8px; transform: translateX(-50%);
       border-width: 8px 7px 0; border-style: solid;
@@ -1531,6 +1537,15 @@
     }
 
     function selectCustomer(id) {
+      const clicked = customers.find(c => c.id === id && c.phase === 'waiting');
+      if (clicked && state.started && !state.busyServing && state.cupLayers.length > 0) {
+        const res = evaluateOrder(state.cupLayers, clicked.recipe.layers);
+        if (res.grade === 'perfect' || res.grade === 'good') {
+          state.selectedCustomerId = id;
+          serveToCustomer(clicked, res);
+          return;
+        }
+      }
       state.selectedCustomerId = id;
       customers.forEach(c => {
         if (c.bubbleEl) c.bubbleEl.classList.toggle('selected', c.id === id);
@@ -1623,16 +1638,26 @@
       return { grade: 'wrong', mult: 0.25 };
     }
 
-    function serveDrink() {
-      if (!state.started || state.busyServing || state.cupLayers.length === 0) return;
-      let cust = customers.find(c => c.id === state.selectedCustomerId && c.phase === 'waiting');
-      if (!cust) cust = customers.find(c => c.phase === 'waiting');
-      if (!cust) {
-        showToast('ยังไม่มีลูกค้ารอออเดอร์', '');
-        return;
+    function findMatchingOrder(built) {
+      if (!built || built.length === 0) return null;
+      const waiting = customers.filter(c => c.phase === 'waiting');
+      if (waiting.length === 0) return null;
+
+      const perfectMatches = [];
+      const goodMatches = [];
+      for (const c of waiting) {
+        const res = evaluateOrder(built, c.recipe.layers);
+        if (res.grade === 'perfect') perfectMatches.push({ cust: c, res });
+        else if (res.grade === 'good') goodMatches.push({ cust: c, res });
       }
+      const pool = perfectMatches.length > 0 ? perfectMatches : goodMatches;
+      if (pool.length === 0) return null;
+      const preferred = pool.find(item => item.cust.id === state.selectedCustomerId);
+      return preferred || pool[0];
+    }
+
+    function serveToCustomer(cust, res) {
       sfx.init();
-      const res = evaluateOrder(state.cupLayers, cust.recipe.layers);
       state.busyServing = true;
       updateServeButton();
 
@@ -1643,6 +1668,23 @@
         from: cupHomePos.clone(),
         to: cust.mesh.position.clone().add(new THREE.Vector3(0, 1.15, 0.35))
       };
+    }
+
+    function serveDrink() {
+      if (!state.started || state.busyServing || state.cupLayers.length === 0) return;
+      const waiting = customers.filter(c => c.phase === 'waiting');
+      if (waiting.length === 0) {
+        showToast('ยังไม่มีลูกค้ารอออเดอร์', '');
+        return;
+      }
+      const match = findMatchingOrder(state.cupLayers);
+      if (!match) {
+        sfx.init();
+        sfx.playError();
+        showToast('ยังไม่มีลูกค้าสั่งสูตรนี้ ลองเช็ก 📖 สูตร หรือกดเททิ้ง', 'bad');
+        return;
+      }
+      serveToCustomer(match.cust, match.res);
     }
 
     function finishServe(cust, res) {
@@ -1730,8 +1772,31 @@
 
     function updateServeButton() {
       const btn = document.getElementById('btn-serve');
-      const hasCust = customers.some(c => c.phase === 'waiting');
-      btn.disabled = state.busyServing || state.cupLayers.length === 0 || !hasCust;
+      const waiting = customers.filter(c => c.phase === 'waiting');
+      const hasCust = waiting.length > 0;
+      const hasCup = state.cupLayers.length > 0;
+
+      // Highlight every waiting customer whose order matches the current cup
+      customers.forEach(c => {
+        if (!c.bubbleEl) return;
+        let isMatch = false;
+        if (c.phase === 'waiting' && hasCup && !state.busyServing) {
+          const ev = evaluateOrder(state.cupLayers, c.recipe.layers);
+          isMatch = ev.grade === 'perfect' || ev.grade === 'good';
+        }
+        c.bubbleEl.classList.toggle('match', isMatch);
+      });
+
+      const match = hasCup && !state.busyServing ? findMatchingOrder(state.cupLayers) : null;
+      if (match) {
+        btn.disabled = false;
+        btn.textContent = match.res.grade === 'perfect'
+          ? `✨ เสิร์ฟ ${match.cust.recipe.name}`
+          : `☕ เสิร์ฟ ${match.cust.recipe.name}`;
+      } else {
+        btn.disabled = state.busyServing || !hasCup || !hasCust;
+        btn.textContent = '☕ เสิร์ฟ';
+      }
     }
 
     function updateHUD() {
